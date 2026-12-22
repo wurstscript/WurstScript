@@ -891,6 +891,25 @@ public class CompiletimeTests extends WurstScriptTest {
                         "    testSuccess()");
     }
 
+    /** The manual's compiletime migration example must retain both the map's size and its entries (#1641). */
+    @Test
+    public void testCompiletimeHashMapMigration() {
+        test().withStdLib().testLua(true).luaOnly(false).executeProg(true)
+                .runCompiletimeFunctions(true)
+                .executeProgOnlyAfterTransforms()
+                .lines("package Example",
+                        "import HashMap",
+                        "let damageTable = compiletime(new HashMap<int, int>())",
+                        "@compiletime function buildDamageTable()",
+                        "    for i = 1 to 100",
+                        "        damageTable.put(i, i * i)",
+                        "function getDamage(int level) returns int",
+                        "    return damageTable.get(level)",
+                        "init",
+                        "    if damageTable.size() == 100 and getDamage(50) == 2500",
+                        "        testSuccess()");
+    }
+
     /** A compile-time old-generic HashMap keyed by the ids of new-generic objects finds them at run time. */
     @Test
     public void testCompiletimeHashMapKeyedByIdOfNewGenericObject() {
