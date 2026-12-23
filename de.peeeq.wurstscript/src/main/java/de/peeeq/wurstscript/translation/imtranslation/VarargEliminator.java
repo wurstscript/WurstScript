@@ -59,11 +59,18 @@ public class VarargEliminator {
         // Create new vararg functions. Repeated to a fixpoint: a generated copy can contain a call
         // to a vararg function at an arity nothing has needed yet, which is what a recursive vararg
         // function calling itself with a different argument count produces.
+        // Specialisation only appends functions. Visit the originals once, then the newly
+        // appended copies in program order, retaining the call sites for the rewrite below.
+        List<ImFunctionCall> calls = new ArrayList<>();
+        collectVarargCalls(prog, calls);
+        int nextCall = 0;
         boolean generated = true;
         while (generated) {
             generated = false;
-            for (ImFunctionCall c : collectVarargCalls()) {
-                if (c.getFunc().hasFlag(IS_VARARG) && shouldSpecialise(c) && !forwardsAVarargParameter(c.getArguments())
+            int firstCopy = prog.getFunctions().size();
+            while (nextCall < calls.size()) {
+                ImFunctionCall c = calls.get(nextCall++);
+                if (shouldSpecialise(c) && !forwardsAVarargParameter(c.getArguments())
                     && !varargFuncs.contains(c.getFunc(), c.getArguments().size())) {
                     generateVarargFunc(c);
                     generated = true;
@@ -84,6 +91,9 @@ public class VarargEliminator {
                     }
                 }
             }
+            for (int i = firstCopy; i < prog.getFunctions().size(); i++) {
+                collectVarargCalls(prog.getFunctions().get(i), calls);
+            }
         }
 
         if (!luaTarget) {
@@ -92,8 +102,11 @@ public class VarargEliminator {
         }
 
         // rewrite calls to use new functions:
-        // (need to collect vararg calls again, because first phase can create copies of calls)
-        for (ImFunctionCall call : collectVarargCalls()) {
+        for (ImFunctionCall call : calls) {
+            ImFunction owner = call.getNearestFunc();
+            if (!luaTarget && owner != null && owner.hasFlag(IS_VARARG)) {
+                continue; // detached original
+            }
             ImFunction newFunc = varargFuncs.get(call.getFunc(), call.getArguments().size());
             if (newFunc != null && !forwardsAVarargParameter(call.getArguments())) {
                 redirectCall(call, newFunc);
@@ -201,11 +214,8 @@ public class VarargEliminator {
         return true;
     }
 
-    @NotNull
-    private Collection<ImFunctionCall> collectVarargCalls() {
-        // Collect all calls to vararg functions
-        final Collection<ImFunctionCall> calls = new ArrayList<>();
-        prog.accept(new ImProg.DefaultVisitor() {
+    private static void collectVarargCalls(Element root, List<ImFunctionCall> calls) {
+        root.accept(new Element.DefaultVisitor() {
 
             @Override
             public void visit(ImFunctionCall c) {
@@ -216,7 +226,6 @@ public class VarargEliminator {
             }
 
         });
-        return calls;
     }
 
     /**

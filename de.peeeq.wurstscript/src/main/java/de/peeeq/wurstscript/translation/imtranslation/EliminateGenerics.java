@@ -89,22 +89,22 @@ public class EliminateGenerics {
 
 
     public void transform() {
-        dbg(summary("start"));
+        traceSummary("start");
 
         simplifyClasses();
-        dbg(summary("after simplifyClasses"));
+        traceSummary("after simplifyClasses");
 
         addMemberTypeArguments();
-        dbg(summary("after addMemberTypeArguments"));
+        traceSummary("after addMemberTypeArguments");
 
         identifyGenericGlobals();
-        dbg(summary("after identifyGenericGlobals"));
+        traceSummary("after identifyGenericGlobals");
 
         collectGenericUsages();
-        dbg(summary("after collectGenericUsages"));
+        traceSummary("after collectGenericUsages");
 
         eliminateGenericUses();
-        dbg(summary("after eliminateGenericUses"));
+        traceSummary("after eliminateGenericUses");
 
         eliminateRemainingGenericNewCalls();
         eliminateGenericUses();
@@ -114,10 +114,10 @@ public class EliminateGenerics {
         makeNullAssignmentsSafe();
 
         removeNonSpecializedGlobals();
-        dbg(summary("after removeNonSpecializedGlobals"));
+        traceSummary("after removeNonSpecializedGlobals");
 
         removeGenericConstructs();
-        dbg(summary("after removeGenericConstructs"));
+        traceSummary("after removeGenericConstructs");
 
         assertNoGenericNewMarkers();
 
@@ -1632,6 +1632,9 @@ public class EliminateGenerics {
     }
 
     private void dbgMethodsByName(String phase) {
+        if (!WLogger.isTraceEnabled()) {
+            return;
+        }
         Map<String, Integer> counts = new HashMap<>();
         for (ImMethod m : prog.getMethods()) {
             counts.merge(m.getName(), 1, Integer::sum);
@@ -1691,6 +1694,10 @@ public class EliminateGenerics {
         });
 
         return phase + " danglingMethodCalls=" + dangling[0];
+    }
+
+    private void traceSummary(String phase) {
+        WLogger.trace(() -> "[ELIMGEN] " + summary(phase));
     }
 
     private String summary(String phase) {

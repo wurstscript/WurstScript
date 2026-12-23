@@ -210,6 +210,32 @@ public class ObservableEffectsTests extends WurstScriptTest {
         assertTrue(new SideEffectAnalyzer(prog).hasObservableSideEffects(call, f -> false));
     }
 
+    @Test
+    public void discardCheckOnlyVisitsReachableCallees() {
+        WurstModel model = Ast.WurstModel();
+        ImProg prog = new ImTranslator(model, true, RunArgs.defaults()).getImProg();
+        ImFunction unrelated = function(model, "unrelated");
+        ImFunction wrapper = function(model, "wrapper");
+        ImFunction leaf = function(model, "leaf");
+        prog.getFunctions().addAll(List.of(unrelated, wrapper, leaf));
+        wrapper.getBody().add(JassIm.ImFunctionCall(model, leaf,
+            JassIm.ImTypeArguments(), JassIm.ImExprs(), false, CallType.NORMAL));
+        var call = JassIm.ImFunctionCall(model, wrapper,
+            JassIm.ImTypeArguments(), JassIm.ImExprs(), false, CallType.NORMAL);
+        var analyzer = new SideEffectAnalyzer(prog) {
+            @Override
+            public java.util.Set<ImFunction> directlyCalledFunctions(Element element) {
+                assertNotSame(element, unrelated);
+                assertNotSame(element, unrelated.getBody());
+                return super.directlyCalledFunctions(element);
+            }
+        };
+        assertFalse(analyzer.hasObservableSideEffects(call, f -> false));
+        leaf.getBody().add(JassIm.ImFunctionCall(model, wrapper,
+            JassIm.ImTypeArguments(), JassIm.ImExprs(), false, CallType.NORMAL));
+        assertTrue(analyzer.hasObservableSideEffects(call, f -> false), "recursion must be retained");
+    }
+
     private ImFunction function(WurstModel trace, String name) {
         return JassIm.ImFunction(trace, name, JassIm.ImTypeVars(), JassIm.ImVars(), JassIm.ImVoid(),
             JassIm.ImVars(), JassIm.ImStmts(), List.of());
