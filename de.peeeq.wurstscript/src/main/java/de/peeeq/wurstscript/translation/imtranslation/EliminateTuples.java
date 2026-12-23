@@ -188,7 +188,14 @@ public class EliminateTuples {
                                             DiscardEvaluation discardEvaluation) {
         transformVars(f.getLocals(), translator).run();
 
-        tryStep(f, translator, EliminateTuples::toTupleExpressions);
+        int before = f.modificationCount();
+        boolean[] sawTuple = {false};
+        tryStep(f, translator, (stmts, tr, fn) -> toTupleExpressions(stmts, tr, fn, sawTuple));
+        // The first pass visits every expression. If there were no literal tuples or selections
+        // and it introduced none by expanding storage or calls, the next four walks are redundant.
+        if (!sawTuple[0] && f.modificationCount() == before) {
+            return;
+        }
         tryStep(f, translator, EliminateTuples::normalizeTuplesInStatementExprs);
         tryStep(f, translator, (stmts, tr, fn) ->
             removeTupleSelections(stmts, tr, fn, discardEvaluation));
@@ -399,7 +406,7 @@ public class EliminateTuples {
         ListIterator<ImVar> it = vars.listIterator();
         while (it.hasNext()) {
             ImVar v = it.next();
-            Preconditions.checkNotNull(v.getParent(), "null parent: " + v);
+            Preconditions.checkNotNull(v.getParent(), "null parent: %s", v);
             if (TypesHelper.typeContainsTuples(v.getType())) {
                 VarsForTupleResult varsForTuple = translator.getVarsForTuple(v);
                 varsToRemove.add(v);
@@ -431,11 +438,18 @@ public class EliminateTuples {
      * <e_1, e_2, e_3>.3 --> {e_1; e_2 >> e_3}
      * - ...
      */
-    private static void toTupleExpressions(ImStmts body, ImTranslator translator, ImFunction f) {
+    private static void toTupleExpressions(ImStmts body, ImTranslator translator, ImFunction f, boolean[] sawTuple) {
         Replacer replacer = new Replacer();
         body.accept(new Element.DefaultVisitor() {
             @Override
+            public void visit(ImTupleExpr tuple) {
+                sawTuple[0] = true;
+                super.visit(tuple);
+            }
+
+            @Override
             public void visit(ImTupleSelection selection) {
+                sawTuple[0] = true;
                 ImExpr selectedStorage = selectTupleStorageComponent(selection, translator, f);
                 if (selectedStorage != null) {
                     replacer.replace(selection, selectedStorage);
@@ -793,12 +807,11 @@ public class EliminateTuples {
             Element child = elem.get(i);
             removeTupleExprs(i, child, translator, f, discardEvaluation);
         }
-        Replacer replacer = new Replacer();
         for (int i = 0; i < elem.size(); i++) {
             Element child = elem.get(i);
 
             if (child instanceof ImTupleExpr tupleExpr) {
-
+                Replacer replacer = new Replacer();
                 Element newElem;
                 if (elem instanceof ImTupleSelection imTupleSelection) {
                     newElem = inTupleSelection(imTupleSelection, tupleExpr, f);

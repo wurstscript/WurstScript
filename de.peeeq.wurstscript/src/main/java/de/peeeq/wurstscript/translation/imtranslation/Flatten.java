@@ -495,10 +495,40 @@ public class Flatten {
             }
             return;
         }
+        if (!translator.isLuaTarget() && !needsFlatten(f.getBody(), translator)) {
+            translator.flattened(f);
+            return;
+        }
         de.peeeq.wurstscript.translation.BackendWork.lowered(f);
         ImStmts newBody = flattenStatements(f.getBody(), translator, f);
         f.setBody(newBody);
         translator.flattened(f);
+    }
+
+    // A changed function can already have exactly the shape flatten would build. Besides lifting
+    // statements, flatten materialises tuple receivers, discards unused values in statement position
+    // and detaches lazy initializers before later passes can rewrite them.
+    private static boolean needsFlatten(Element element, ImTranslator translator) {
+        if (element instanceof ImStatementExpr || element instanceof ImTupleSelection) {
+            return true;
+        }
+        if (element instanceof ImSet set) {
+            ImVar variable = set.getLeft() instanceof ImVarAccess access ? access.getVar()
+                : set.getLeft() instanceof ImVarArrayAccess access ? access.getVar() : null;
+            if (variable != null && translator.imProg().getGlobalInits().containsKey(variable)) {
+                return true;
+            }
+        }
+        for (int i = 0; i < element.size(); i++) {
+            Element child = element.get(i);
+            if (element instanceof ImStmts && child instanceof ImExpr && !(child instanceof ImFunctionCall)) {
+                return true;
+            }
+            if (needsFlatten(child, translator)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

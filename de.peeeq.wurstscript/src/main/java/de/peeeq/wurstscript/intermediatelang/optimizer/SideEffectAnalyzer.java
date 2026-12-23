@@ -453,12 +453,13 @@ public class SideEffectAnalyzer {
             if (!directlySetVariables(elem).isEmpty() || hasObjectLifetimeEffects(elem)) {
                 return true;
             }
-            for (ImFunction nativeFunc : calledNatives(elem)) {
-                if (!isNativeWithoutSideEffects.test(nativeFunc)) {
-                    return true;
-                }
-            }
-            for (ImFunction called : calledFunctions(elem)) {
+            return callsWithSideEffects(elem);
+        }
+
+        // functionHasSideEffects already follows calls, including native functions and overrides.
+        // Building the entire program's transitive call graph here duplicates that traversal.
+        private boolean callsWithSideEffects(Element elem) {
+            for (ImFunction called : directlyCalledFunctions(elem)) {
                 if (functionHasSideEffects(called)) {
                     return true;
                 }
@@ -500,17 +501,7 @@ public class SideEffectAnalyzer {
                     return true;
                 }
             }
-            for (ImFunction nativeFunc : calledNatives(elem)) {
-                if (!isNativeWithoutSideEffects.test(nativeFunc)) {
-                    return true;
-                }
-            }
-            for (ImFunction called : calledFunctions(elem)) {
-                if (functionHasSideEffects(called)) {
-                    return true;
-                }
-            }
-            return false;
+            return callsWithSideEffects(elem);
         }
 
         private boolean hasMemberWrites(Element elem) {
