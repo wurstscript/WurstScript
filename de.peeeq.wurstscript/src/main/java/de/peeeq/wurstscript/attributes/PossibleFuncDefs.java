@@ -46,6 +46,12 @@ public class PossibleFuncDefs {
         return searchMemberFunc(node, leftType, funcName);
     }
 
+    // Both expression typing and overload resolution start from this lookup. They apply
+    // different visibility and receiver filters, so share only the unfiltered candidates.
+    public static ImmutableCollection<FuncLink> functionCandidates(ExprFunctionCall node) {
+        return node.lookupFuncs(node.getFuncName());
+    }
+
     public static ImmutableCollection<FuncLink> calculate(final ExprFunctionCall node) {
         if (isConstructorThisCall(node)) {
             return ImmutableList.of();
@@ -59,7 +65,8 @@ public class PossibleFuncDefs {
         if (node == null) {
             return ImmutableList.of();
         }
-        ImmutableCollection<FuncLink> funcs1 = node.lookupFuncs(funcName);
+        ImmutableCollection<FuncLink> funcs1 = node instanceof ExprFunctionCall call
+            ? call.attrFunctionCandidates() : node.lookupFuncs(funcName);
         if (funcs1.size() == 0) {
             if (funcName.startsWith("InitTrig_")) {
                 // ignore error
@@ -67,6 +74,9 @@ public class PossibleFuncDefs {
             }
             node.addError("Reference to function " + funcName + " could not be resolved.");
             return ImmutableList.of();
+        }
+        if (funcs1.size() == 1 && AttrPossibleFunctionSignatures.isVisible(funcs1.iterator().next())) {
+            return funcs1;
         }
         ImmutableCollection<FuncLink> funcs2 = filterAnnotation(node, funcs1);
 

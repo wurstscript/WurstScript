@@ -811,6 +811,10 @@ LExpr.attrNameDef
 	returns NameDef
 	implemented by de.peeeq.wurstscript.attributes.AttrNameDef.calculateDef
 
+ExprFunctionCall.attrFunctionCandidates
+	returns com.google.common.collect.ImmutableCollection<de.peeeq.wurstscript.attributes.names.FuncLink>
+	implemented by de.peeeq.wurstscript.attributes.PossibleFuncDefs.functionCandidates
+
 FuncRef.attrPossibleFuncDefs
 	returns com.google.common.collect.ImmutableCollection<de.peeeq.wurstscript.attributes.names.FuncLink>
 	implemented by de.peeeq.wurstscript.attributes.PossibleFuncDefs.calculate

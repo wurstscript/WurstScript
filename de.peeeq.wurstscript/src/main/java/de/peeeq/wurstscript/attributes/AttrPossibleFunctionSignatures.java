@@ -23,7 +23,7 @@ public class AttrPossibleFunctionSignatures {
         ImmutableCollection<FuncLink> fs = fc.attrPossibleFuncDefs();
         ImmutableCollection.Builder<FunctionSignature> resultBuilder = ImmutableList.builder();
         for (FuncLink f : fs) {
-            FunctionSignature sig = FunctionSignature.fromNameLink(f);
+            FunctionSignature sig = f.getSignature();
 
             OptExpr implicitParameterOpt = AttrImplicitParameter.getFunctionCallImplicitParameter(fc, f, false);
             if (implicitParameterOpt instanceof Expr expr) {
@@ -69,13 +69,13 @@ public class AttrPossibleFunctionSignatures {
         }
 
         int n = sigs.size(), bestBad = Integer.MAX_VALUE;
-        FunctionSignature[] inferred = new FunctionSignature[n];
+        ArgsMatchResult[] inferred = new ArgsMatchResult[n];
         FunctionSignature.ArgsMatchResult best = null;
 
         final Arguments argsNode = fc.getArgs();
         for (int i = 0; i < n; i++) {
             var r = sigs.get(i).tryMatchAgainstArgs(argTypes, argsNode, fc);
-            inferred[i] = r.getSig();
+            inferred[i] = r;
             if (r.getBadness() < bestBad) { bestBad = r.getBadness(); best = r; }
         }
 
@@ -85,10 +85,9 @@ public class AttrPossibleFunctionSignatures {
             }
         }
         ImmutableList.Builder<FunctionSignature> result = ImmutableList.builder();
-        for (int i = 0; i < n; i++) {
-            var r = sigs.get(i).tryMatchAgainstArgs(argTypes, argsNode, fc);
+        for (var r : inferred) {
             if (r.getBadness() == bestBad) {
-                result.add(inferred[i]);
+                result.add(r.getSig());
             }
         }
         return result.build();
@@ -206,7 +205,7 @@ public class AttrPossibleFunctionSignatures {
         // Prepare function signatures: bind receiver + explicit type args
         final java.util.List<FunctionSignature> prepared = new java.util.ArrayList<>(visible.size());
         for (FuncLink f : visible) {
-            FunctionSignature sig = FunctionSignature.fromNameLink(f);
+            FunctionSignature sig = f.getSignature();
 
             if (WLogger.isTraceEnabled()) WLogger.trace("[IMPLCONV] fromNameLink -> sig=" + sig
                 + " sig.recv=" + sig.getReceiverType()
@@ -255,6 +254,9 @@ public class AttrPossibleFunctionSignatures {
 
         // Rank by argument match FIRST (fixes subclass-overload case)
         final java.util.List<WurstType> argTypes = AttrFuncDef.argumentTypesPre(mm);
+        if (prepared.size() == 1) {
+            return ImmutableList.of(prepared.get(0).tryMatchAgainstArgs(argTypes, mm.getArgs(), mm).getSig());
+        }
         final java.util.List<FunctionSignature.ArgsMatchResult> results =
             new java.util.ArrayList<>(prepared.size());
 

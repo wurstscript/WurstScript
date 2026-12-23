@@ -195,6 +195,19 @@ public class AttrFuncDef {
         WurstType recvT = node.getLeft().attrTyp();
         var raw = NameResolution.lookupMemberFuncs(node, recvT, node.getFuncName(), /*showErrors=*/false);
 
+        if (raw.size() == 1) {
+            FuncLink only = raw.iterator().next();
+            if (isVisible(only)) {
+                var args = argumentTypes(node);
+                var sig = only.getSignature();
+                var match = sig.matchAgainstArgs(args, node);
+                if (match == null) {
+                    match = sig.tryMatchAgainstArgs(args, node.getArgs(), node).getSig();
+                }
+                return only.withTypeArgBinding(node, match.getMapping());
+            }
+        }
+
         java.util.ArrayList<FuncLink> visible = new java.util.ArrayList<>(raw.size());
         for (var f : raw) {
             if (isVisible(f)) visible.add(f);
@@ -226,7 +239,7 @@ public class AttrFuncDef {
         java.util.ArrayList<FuncLink> exactLinks = new java.util.ArrayList<>();
         java.util.ArrayList<FunctionSignature> exactSigs = new java.util.ArrayList<>();
         for (var f : cands) {
-            var sig = FunctionSignature.fromNameLink(f);
+            var sig = f.getSignature();
             var m = sig.matchAgainstArgs(argTypes, node);
             if (m != null) {
                 exactLinks.add(f);
@@ -270,7 +283,7 @@ public class AttrFuncDef {
         FuncLink best = null;
         FunctionSignature bestSig = null;
         for (var f : cands) {
-            var sig = FunctionSignature.fromNameLink(f);
+            var sig = f.getSignature();
             var r = sig.tryMatchAgainstArgs(argTypes, node.getArgs(), node);
             if (r.getBadness() < bestBad) {
                 bestBad = r.getBadness();
@@ -312,7 +325,7 @@ public class AttrFuncDef {
     }
 
     private static @Nullable FuncLink findIntrinsicDeclaration(ExprFunctionCall node) {
-        for (FuncLink candidate : node.lookupFuncs(node.getFuncName())) {
+        for (FuncLink candidate : node.attrFunctionCandidates()) {
             if (!CompilerIntrinsics.isDeclaration(candidate.getDef())
                 || candidate.getVisibility() == Visibility.PRIVATE_OTHER
                 || candidate.getVisibility() == Visibility.PROTECTED_OTHER) {
@@ -527,7 +540,7 @@ public class AttrFuncDef {
 
     /** Checks whether normal overload resolution has an applicable visible function before a compiler fallback. */
     public static boolean hasApplicableUserFunction(ExprFunctionCall node) {
-        ImmutableCollection<FuncLink> candidates = node.lookupFuncs(node.getFuncName());
+        ImmutableCollection<FuncLink> candidates = node.attrFunctionCandidates();
         if (candidates.isEmpty()) {
             return false;
         }
@@ -543,7 +556,7 @@ public class AttrFuncDef {
                 || candidate.getVisibility() == Visibility.PROTECTED_OTHER) {
                 continue;
             }
-            FunctionSignature signature = FunctionSignature.fromNameLink(candidate);
+            FunctionSignature signature = candidate.getSignature();
             if (!node.getTypeArgs().isEmpty()
                 && node.getTypeArgs().size() != signature.getDefinitionTypeVariables().size()) {
                 continue;
@@ -560,8 +573,11 @@ public class AttrFuncDef {
         if (node == null) {
             return null;
         }
-        ImmutableCollection<FuncLink> funcs1 = node.lookupFuncs(funcName);
+        ImmutableCollection<FuncLink> funcs1 = node instanceof ExprFunctionCall call
+            ? call.attrFunctionCandidates() : node.lookupFuncs(funcName);
         if (node instanceof ExprFunctionCall exprFunctionCall
+            && funcs1.size() > 1
+            && funcs1.stream().anyMatch(f -> CompilerIntrinsics.isDeclaration(f.getDef()))
             && hasApplicableUserFunction(exprFunctionCall)) {
             ImmutableList<FuncLink> ordinaryFunctions = funcs1.stream()
                 .filter(f -> !CompilerIntrinsics.isDeclaration(f.getDef()))

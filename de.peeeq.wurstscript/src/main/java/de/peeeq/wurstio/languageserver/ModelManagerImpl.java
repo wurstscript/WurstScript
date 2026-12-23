@@ -1383,7 +1383,7 @@ public class ModelManagerImpl implements ModelManager {
         }
         Collection<CompilationUnit> toCheck1 = new HashSet<>();
         for (CompilationUnit cu : model2) {
-            if (changes.getAffectedFiles().contains(WFile.create(cu.getCuInfo().getFile()))) {
+            if (changes.getAffectedFiles().contains(wFile(cu))) {
                 toCheck1.add(cu);
             }
         }
