@@ -40,17 +40,36 @@ public class CyclicFunctionRemover {
     }
 
     private void removeCycles(List<List<ImFunction>> components) {
+        // Every member of a cycle shares its group's call sites. Index before moving any
+        // bodies: merging a cycle moves the existing expressions, including nested arguments.
+        Map<ImFunction, Set<Element>> sites = new IdentityHashMap<>();
         for (List<ImFunction> component : components) {
             if (component.size() > 1) {
-                // keep list for order; set for O(1) membership
-                Set<ImFunction> funcSet = Collections.newSetFromMap(new IdentityHashMap<>());
-                funcSet.addAll(component);
-                removeCycle(component, funcSet);
+                Set<Element> group = new LinkedHashSet<>();
+                for (ImFunction function : component) {
+                    sites.put(function, group);
+                }
             }
         }
+        if (sites.isEmpty()) {
+            return;
+        }
+        collectSites(prog, sites);
+        // Initializers can be detached or shared with a function body. Rewrite each site once.
+        for (List<ImSet> inits : prog.getGlobalInits().values()) {
+            for (ImSet init : inits) {
+                collectSites(init, sites);
+            }
+        }
+        for (List<ImFunction> component : components) {
+            if (component.size() > 1) {
+                removeCycle(component, sites.get(component.getFirst()));
+            }
+        }
+        tr.getCalledFunctions().values().removeIf(sites::containsKey);
     }
 
-    private void removeCycle(List<ImFunction> funcs, Set<ImFunction> funcSet) {
+    private void removeCycle(List<ImFunction> funcs, Set<Element> sites) {
         List<ImVar> newParameters = Lists.newArrayList();
         Map<ImVar, ImVar> oldToNewVar = new IdentityHashMap<>();
 
@@ -99,32 +118,12 @@ public class CyclicFunctionRemover {
             funcToIndex.put(funcs.get(i), i);
         }
         Map<ImFunction, ImFunction> proxyByOriginal = new IdentityHashMap<>();
-        // Rewrite only affected roots:
-        // - merged cycle body (contains moved bodies from all old funcs)
-        // - callers that directly call any removed function
-        // - global inits / other program-level roots that may contain ImFuncRef
-        Set<Element> rewriteRoots = new LinkedHashSet<>();
-        rewriteRoots.add(newFunc.getBody());
-        rewriteRoots.add(prog);
-        for (List<ImSet> initStmts : prog.getGlobalInits().values()) {
-            rewriteRoots.addAll(initStmts);
-        }
-        for (ImFunction caller : new ArrayList<>(tr.getCalledFunctions().keySet())) {
-            Collection<ImFunction> called = tr.getCalledFunctions().get(caller);
-            for (ImFunction c : called) {
-                if (funcSet.contains(c)) {
-                    rewriteRoots.add(caller.getBody());
-                    break;
-                }
+        for (Element site : sites) {
+            if (site instanceof ImFuncRef ref) {
+                replaceImFuncRef(funcToIndex, newFunc, oldToNewVar, proxyByOriginal, ref);
+            } else {
+                replaceImFunctionCall(funcToIndex, newFunc, oldToNewVar, (ImFunctionCall) site);
             }
-        }
-        for (Element root : rewriteRoots) {
-            replaceCalls(funcSet, funcToIndex, newFunc, oldToNewVar, proxyByOriginal, root);
-        }
-
-        // Iterate over a snapshot: removing values may remove keys from the live keySet.
-        for (ImFunction caller : new ArrayList<>(tr.getCalledFunctions().keySet())) {
-            tr.getCalledFunctions().get(caller).removeAll(funcSet);
         }
 
         // remove the old funcs
@@ -146,16 +145,18 @@ public class CyclicFunctionRemover {
     }
 
 
-    private void replaceCalls(Set<ImFunction> funcSet, Map<ImFunction, Integer> funcToIndex, ImFunction newFunc,
-                              Map<ImVar, ImVar> oldToNewVar, Map<ImFunction, ImFunction> proxyByOriginal, Element e) {
+    private static void collectSites(Element root, Map<ImFunction, Set<Element>> sites) {
         ArrayDeque<Element> stack = new ArrayDeque<>();
-        stack.push(e);
+        stack.push(root);
         while (!stack.isEmpty()) {
             Element current = stack.pop();
-            if (current instanceof ImFuncRef imFuncRef) {
-                replaceImFuncRef(funcSet, funcToIndex, newFunc, oldToNewVar, proxyByOriginal, imFuncRef);
-            } else if (current instanceof ImFunctionCall imFunctionCall) {
-                replaceImFunctionCall(funcSet, funcToIndex, newFunc, oldToNewVar, imFunctionCall);
+            Set<Element> group = switch (current) {
+                case ImFuncRef ref -> sites.get(ref.getFunc());
+                case ImFunctionCall call -> sites.get(call.getFunc());
+                default -> null;
+            };
+            if (group != null) {
+                group.add(current);
             }
             for (int i = current.size() - 1; i >= 0; i--) {
                 stack.push(current.get(i));
@@ -163,76 +164,71 @@ public class CyclicFunctionRemover {
         }
     }
 
-    private void replaceImFuncRef(Set<ImFunction> funcSet, Map<ImFunction, Integer> funcToIndex, ImFunction newFunc,
+    private void replaceImFuncRef(Map<ImFunction, Integer> funcToIndex, ImFunction newFunc,
                                   Map<ImVar, ImVar> oldToNewVar, Map<ImFunction, ImFunction> proxyByOriginal,
                                   ImFuncRef e) {
         ImFuncRef fr = e;
         ImFunction f = fr.getFunc();
-        if (funcSet.contains(f)) {
-            ImFunction proxyFunc = proxyByOriginal.get(f);
-            if (proxyFunc == null) {
-                proxyFunc = JassIm.ImFunction(f.attrTrace(), f.getName() + "_proxy", JassIm.ImTypeVars(), f.getParameters().copy(), f.getReturnType().copy(), JassIm.ImVars(), JassIm.ImStmts(), Collections.emptyList());
-                prog.getFunctions().add(proxyFunc);
-                proxyByOriginal.put(f, proxyFunc);
-
-                ImExprs arguments = JassIm.ImExprs();
-                for (ImVar p : proxyFunc.getParameters()) {
-                    arguments.add(JassIm.ImVarAccess(p));
-                }
-
-                ImFunctionCall call = JassIm.ImFunctionCall(fr.attrTrace(), f, JassIm.ImTypeArguments(), arguments, true, CallType.NORMAL);
-
-                if (f.getReturnType() instanceof ImVoid) {
-                    proxyFunc.getBody().add(call);
-                } else {
-                    proxyFunc.getBody().add(JassIm.ImReturn(proxyFunc.getTrace(), call));
-                }
-                // rewrite the proxy call once per function:
-                replaceCalls(funcSet, funcToIndex, newFunc, oldToNewVar, proxyByOriginal, call);
-            }
-            // change the funcref to use the shared proxy
-            fr.setFunc(proxyFunc);
-        }
-    }
-
-    private void replaceImFunctionCall(Set<ImFunction> funcSet, Map<ImFunction, Integer> funcToIndex, ImFunction newFunc, Map<ImVar, ImVar> oldToNewVar, ImFunctionCall e) {
-        ImFunctionCall fc = e;
-        ImFunction oldFunc = fc.getFunc();
-        if (funcSet.contains(oldFunc)) {
+        ImFunction proxyFunc = proxyByOriginal.get(f);
+        if (proxyFunc == null) {
+            proxyFunc = JassIm.ImFunction(f.attrTrace(), f.getName() + "_proxy", JassIm.ImTypeVars(), f.getParameters().copy(), f.getReturnType().copy(), JassIm.ImVars(), JassIm.ImStmts(), Collections.emptyList());
+            prog.getFunctions().add(proxyFunc);
+            proxyByOriginal.put(f, proxyFunc);
 
             ImExprs arguments = JassIm.ImExprs();
-
-            // first argument is the choice index
-            arguments.add(JassIm.ImIntVal(funcToIndex.get(oldFunc)));
-
-            // now for the actual arguments: each one goes to the slot its parameter was given, and
-            // every slot this function does not use gets a default. Walking the two in step instead
-            // would require the slots to be handed out in parameter order, which is a constraint on
-            // how tightly they can be shared and not one this rewriting needs.
-            List<ImExpr> oldArgs = fc.getArguments().removeAll();
-            Map<ImVar, ImExpr> argumentBySlot = new IdentityHashMap<>();
-            for (int i = 0; i < oldArgs.size() && i < oldFunc.getParameters().size(); i++) {
-                argumentBySlot.put(oldToNewVar.get(oldFunc.getParameters().get(i)), oldArgs.get(i));
-            }
-            for (int i = 1; i < newFunc.getParameters().size(); i++) {
-                ImVar p = newFunc.getParameters().get(i);
-                ImExpr argument = argumentBySlot.get(p);
-                arguments.add(argument != null ? argument : tr.getDefaultValueForJassType(p.getType()));
+            for (ImVar p : proxyFunc.getParameters()) {
+                arguments.add(JassIm.ImVarAccess(p));
             }
 
+            ImFunctionCall call = JassIm.ImFunctionCall(fr.attrTrace(), f, JassIm.ImTypeArguments(), arguments, true, CallType.NORMAL);
 
-            ImFunctionCall newCall = JassIm.ImFunctionCall(fc.getTrace(), newFunc, JassIm.ImTypeArguments(), arguments, true, CallType.NORMAL);
-
-            Element ret;
-            if (oldFunc.getReturnType() instanceof ImVoid) {
-                ret = newCall;
+            if (f.getReturnType() instanceof ImVoid) {
+                proxyFunc.getBody().add(call);
             } else {
-                // if there is a return value, use the temporary return value
-                ret = JassIm.ImStatementExpr(JassIm.ImStmts(newCall), JassIm.ImVarAccess(getTempReturnVar(oldFunc.getReturnType())));
+                proxyFunc.getBody().add(JassIm.ImReturn(proxyFunc.getTrace(), call));
             }
-            fc.replaceBy(ret);
-
+            // rewrite the proxy call once per function:
+            replaceImFunctionCall(funcToIndex, newFunc, oldToNewVar, call);
         }
+        // change the funcref to use the shared proxy
+        fr.setFunc(proxyFunc);
+    }
+
+    private void replaceImFunctionCall(Map<ImFunction, Integer> funcToIndex, ImFunction newFunc, Map<ImVar, ImVar> oldToNewVar, ImFunctionCall e) {
+        ImFunctionCall fc = e;
+        ImFunction oldFunc = fc.getFunc();
+
+        ImExprs arguments = JassIm.ImExprs();
+
+        // first argument is the choice index
+        arguments.add(JassIm.ImIntVal(funcToIndex.get(oldFunc)));
+
+        // now for the actual arguments: each one goes to the slot its parameter was given, and
+        // every slot this function does not use gets a default. Walking the two in step instead
+        // would require the slots to be handed out in parameter order, which is a constraint on
+        // how tightly they can be shared and not one this rewriting needs.
+        List<ImExpr> oldArgs = fc.getArguments().removeAll();
+        Map<ImVar, ImExpr> argumentBySlot = new IdentityHashMap<>();
+        for (int i = 0; i < oldArgs.size() && i < oldFunc.getParameters().size(); i++) {
+            argumentBySlot.put(oldToNewVar.get(oldFunc.getParameters().get(i)), oldArgs.get(i));
+        }
+        for (int i = 1; i < newFunc.getParameters().size(); i++) {
+            ImVar p = newFunc.getParameters().get(i);
+            ImExpr argument = argumentBySlot.get(p);
+            arguments.add(argument != null ? argument : tr.getDefaultValueForJassType(p.getType()));
+        }
+
+
+        ImFunctionCall newCall = JassIm.ImFunctionCall(fc.getTrace(), newFunc, JassIm.ImTypeArguments(), arguments, true, CallType.NORMAL);
+
+        Element ret;
+        if (oldFunc.getReturnType() instanceof ImVoid) {
+            ret = newCall;
+        } else {
+            // if there is a return value, use the temporary return value
+            ret = JassIm.ImStatementExpr(JassIm.ImStmts(newCall), JassIm.ImVarAccess(getTempReturnVar(oldFunc.getReturnType())));
+        }
+        fc.replaceBy(ret);
     }
 
     private void replaceReturn(Element e, ImType returnType) {
