@@ -1,4 +1,5 @@
 import org.gradle.internal.os.OperatingSystem
+import java.security.MessageDigest
 import javax.inject.Inject
 
 // ----------------------- Publishing -----------------------
@@ -218,8 +219,18 @@ tasks.register("jlinkRuntime27", Exec) {
     }
 }
 
+// Use the same library as the tests, without its .git directory or any workspace state.
+def trainingWorkspace = layout.buildDirectory.dir("aot-workspace")
+tasks.register("prepareAotWorkspace", Sync) {
+    dependsOn("ensureStdLib")
+    from("temp/WurstStdlib2/wurst") { into("wurst") }
+    into(trainingWorkspace)
+}
+
 // 3) Assemble folder layout: jre + compiler.jar (no manifest)
 tasks.register("assembleSlimCompilerDist", Copy) {
+    dependsOn("prepareAotWorkspace")
+    inputs.dir(trainingWorkspace)
     description = "Assembles dist folder with JRE and compiler.jar (no manifest)."
     group = "distribution"
 
@@ -257,6 +268,20 @@ tasks.register("assembleSlimCompilerDist", Copy) {
         // -Xshare:on makes the JVM fail when it has no usable base archive, where it would otherwise run without one
         // and nobody would notice
         RuntimeJava.run(java, ["-Xshare:on", "-version"])
+
+        def compiler = new File(distRoot.get().asFile, "wurst-compiler")
+        def jar = new File(compiler, "wurstscript.jar")
+        def archive = new File(compiler, "wurstscript.aot")
+        // HotSpot compares sub-millisecond timestamps. Use whole seconds, which the installer can restore exactly.
+        if (!jar.setLastModified(jar.lastModified().intdiv(1000) * 1000L)) {
+            throw new GradleException("Cannot normalize the training jar timestamp")
+        }
+        // Train with the bundled JVM and just the release jar. Never run this on the LSP protocol stream.
+        RuntimeJava.run(java, ["-XX:AOTCacheOutput=" + archive.absolutePath, "-cp", jar.absolutePath,
+                               "de.peeeq.wurstio.languageserver.LanguageServerTraining", trainingWorkspace.get().asFile.absolutePath])
+        def metadata = [jarTimeMs: jar.lastModified(), jarSize: jar.length(), cacheSize: archive.length(),
+                        jarSha256: MessageDigest.getInstance("SHA-256").digest(jar.bytes).encodeHex().toString()]
+        new File(compiler, "wurstscript.aot.json").setText(groovy.json.JsonOutput.toJson(metadata), "UTF-8")
     }
 }
 
@@ -282,6 +307,26 @@ tasks.register("packageSlimCompilerDistZip", Zip) {
     from(distRoot)
     destinationDirectory.set(releasesDir)
     archiveFileName.set("wurst-compiler-${versionString}-${plat}.zip")
+    doLast {
+        // Simulate an installer moving the compiler to another directory after ZIP extraction.
+        def relocated = new File(temporaryDir, "relocated compiler")
+        java.nio.file.Files.createDirectories(relocated.toPath())
+        new java.util.zip.ZipFile(archiveFile.get().asFile).withCloseable { zip ->
+            ["wurstscript.jar", "wurstscript.aot", "wurstscript.aot.json"].each { name ->
+                def entry = zip.getEntry("wurst-compiler/" + name)
+                if (!entry) throw new GradleException("Missing compiler distribution file " + name)
+                zip.getInputStream(entry).withCloseable { input ->
+                    new File(relocated, name).withOutputStream { it << input }
+                }
+            }
+        }
+        def metadata = new groovy.json.JsonSlurper().parse(new File(relocated, "wurstscript.aot.json"))
+        def jar = new File(relocated, "wurstscript.jar")
+        if (!jar.setLastModified(metadata.jarTimeMs as long)) throw new GradleException("Cannot restore jar timestamp")
+        def launcher = new File(distRoot.get().asFile, "wurst-runtime/bin/" + javaExecutableName)
+        RuntimeJava.run(launcher, ["-XX:AOTMode=on", "-XX:AOTCache=" + new File(relocated, "wurstscript.aot").absolutePath,
+                                   "-jar", jar.absolutePath, "-version"])
+    }
 }
 
 // OS-aware convenience wrapper now just points to ZIP

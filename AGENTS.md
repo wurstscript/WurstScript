@@ -191,8 +191,15 @@ This repository has multiple entry points that may trigger compilation/build beh
 
 ### Language server startup archive
 
-wurst4vscode starts the server with `-XX:+AutoCreateSharedArchive`: the JVM writes an AppCDS archive next to the
-compiler jar when the first session ends, and the sessions after it start from it. That archive sits on the
+The release build runs `LanguageServerTraining` on a copy of the pinned standard library with the packaged Java 27
+runtime. Only the release jar is on the class path. The installer in wurst4vscode checks the jar digest before
+restoring its training timestamp from `wurstscript.aot.json`. Extraction changes that timestamp and the JVM
+checks it when opening `wurstscript.aot`. The ZIP task verifies the relocated jar with `-XX:AOTMode=on`.
+Use the extension's `scripts/test-lsp-appcds.js <compiler.jar> <java>` on the assembled distribution to check
+the trained and dynamic archives over stdio. Training must run separately from the live protocol.
+
+For older distributions and custom runtimes, wurst4vscode still uses `-XX:+AutoCreateSharedArchive`. The JVM
+writes an AppCDS archive beside the jar when the first session ends. That archive sits on the
 runtime's own base archive, which `deploy.gradle` makes (`jlink --generate-cds-archive`; macOS copies a full JDK, which
 usually has one, and `assembleSlimCompilerDist` dumps one with `java -Xshare:dump` when the JDK has none: a copied JDK
 need not ship one). `assembleSlimCompilerDist` then starts the runtime with `-Xshare:on`, which fails when
