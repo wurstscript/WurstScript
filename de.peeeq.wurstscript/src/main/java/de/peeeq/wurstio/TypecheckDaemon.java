@@ -17,7 +17,7 @@ import java.time.Duration;
 
 /**
  * Grill starts one process with a fixed CLI and working directory. Clients can request another
- * run or shutdown, never supply new compiler options or paths. No compiler model survives a run.
+ * run or shutdown, never supply new compiler options or paths. Only the checked frontend is retained.
  */
 public final class TypecheckDaemon {
     private static final int IDLE_MS = (int) Duration.ofMinutes(10).toMillis();
@@ -32,6 +32,7 @@ public final class TypecheckDaemon {
             new DataOutputStream(System.out).writeInt(server.getLocalPort());
             System.out.flush();
             var frames = new Frames();
+            var project = new CheckedProject();
             // Keep the stream identity stable for loggers which capture it on first use.
             try (var console = new PrintStream(frames, true, StandardCharsets.UTF_8)) {
                 System.setOut(console);
@@ -62,7 +63,7 @@ public final class TypecheckDaemon {
                         switch (in.read()) {
                             case 0 -> { return; }
                             case 1 -> {
-                                if (compile(args, frames, out) > 1) {
+                                if (compile(args, project, frames, out) > 1) {
                                     return;
                                 }
                                 server.setSoTimeout(RELEASE_MS);
@@ -82,11 +83,14 @@ public final class TypecheckDaemon {
         }
     }
 
-    private static int compile(String[] args, Frames frames, DataOutputStream out) throws IOException {
+    private static int compile(String[] args, CheckedProject project, Frames frames, DataOutputStream out) throws IOException {
         frames.target = out;
         int status;
         try {
-            status = Main.run(args);
+            status = Main.run(args, project);
+            if (status != 0) {
+                project.discard();
+            }
         } finally {
             frames.target = null;
             GlobalCaches.clearAll();

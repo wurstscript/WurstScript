@@ -25,14 +25,14 @@ public class TypecheckDaemonTests {
         String java = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
         Process worker = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", java).toString(),
             "-cp", System.getProperty("java.class.path"), "de.peeeq.wurstio.TypecheckDaemon",
-            "-noPJass", "-compactOutput", "-out", script.toString(), source.toString())
+            "-noPJass", "-compactOutput", "-measure", "-out", script.toString(), source.toString())
             .directory(dir.toFile()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
         try {
             try (var control = new DataOutputStream(worker.getOutputStream())) {
                 control.writeUTF(token);
             }
             int port = new DataInputStream(worker.getInputStream()).readInt();
-            String valid = "package Example\ninit\n    int i = 1234\n";
+            String valid = "package Example\nnative consume(int i)\ninit\n    consume(1234)\n";
             Files.writeString(source, valid);
             try (Socket client = connect(port, "bad")) {
                 assertEquals(client.getInputStream().read(), -1);
@@ -40,6 +40,15 @@ public class TypecheckDaemonTests {
             assertFalse(Files.exists(script));
             assertFalse(run(port, token, 0).contains("Errors:"));
             String first = Files.readString(script);
+            assertTrue(run(port, token, 0).contains("Reuse checked model"));
+            assertEquals(Files.readString(script), first);
+            var timestamp = Files.getLastModifiedTime(source);
+            Files.writeString(source, valid.replace("1234", "4321"));
+            Files.setLastModifiedTime(source, timestamp);
+            assertTrue(run(port, token, 0).contains("Check edited bodies"));
+            assertTrue(Files.readString(script).contains("4321"));
+            Files.writeString(source, valid.replace("Example", "Other"));
+            assertTrue(run(port, token, 0).contains("Typecheck program"));
             Files.writeString(source, valid.replace("1234", "missingSymbol"));
             assertTrue(run(port, token, 1).contains("missingSymbol"));
             Files.delete(script);

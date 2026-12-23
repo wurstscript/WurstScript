@@ -40,13 +40,13 @@ import static java.util.Arrays.asList;
 public class Main {
 
     public static void main(String[] args) {
-        int status = run(args);
+        int status = run(args, null);
         if (status != 0) {
             System.exit(status);
         }
     }
 
-    static int run(String[] args) {
+    static int run(String[] args, @Nullable CheckedProject project) {
         if (args.length == 0) {
             // If no args are passed, display help
             new RunArgs("-help");
@@ -174,7 +174,7 @@ public class Main {
                     }
                 }
 
-                CompilationProcess compilationProcess = new CompilationProcess(gui, compileArgs);
+                CompilationProcess compilationProcess = new CompilationProcess(gui, compileArgs, project);
                 @Nullable CharSequence compiledScript;
 
                 compiledScript = compilationProcess.doCompilation(null, true);

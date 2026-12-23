@@ -187,7 +187,11 @@ public class WurstCompilerJassImpl implements WurstCompiler {
 
     @Override
     public @Nullable WurstModel parseFiles() {
+        collectInputs();
+        return parseInputs();
+    }
 
+    List<File> collectInputs() {
         // search mapFile
         for (File file : files) {
             if (file.getName().endsWith(".w3x") || file.getName().endsWith(".w3m")) {
@@ -227,7 +231,16 @@ public class WurstCompilerJassImpl implements WurstCompiler {
         for (File dir : dirs) {
             loadWurstFilesInDir(dir);
         }
+        return files;
+    }
 
+    private @Nullable CheckedProject projectInputs;
+
+    void captureInputs(CheckedProject project) {
+        projectInputs = project;
+    }
+
+    @Nullable WurstModel parseInputs() {
         gui.sendProgress("Parsing Files");
         // parse all the files:
         List<CompilationUnit> compilationUnits = new NotNullList<>();
@@ -371,6 +384,14 @@ public class WurstCompilerJassImpl implements WurstCompiler {
             lib.getCuInfo().setLibrary(true);
             return lib;
         }
+    }
+
+    Map<String, String> libraryPaths() {
+        Map<String, String> paths = new LinkedHashMap<>();
+        if (libCache != null) {
+            libCache.forEach((name, file) -> paths.put(name, file.getAbsolutePath()));
+        }
+        return paths;
     }
 
     public Map<String, File> getLibs() {
@@ -876,10 +897,13 @@ public class WurstCompilerJassImpl implements WurstCompiler {
 
         gui.sendProgress("Parsing File " + file.getName());
         String source = file.getAbsolutePath();
-        try (Reader reader = FileReading.getFileReader(file)) {
-            // scanning
-            return parse(source, reader);
-
+        try {
+            if (projectInputs != null) {
+                return projectInputs.parse(this, file);
+            }
+            try (Reader reader = FileReading.getFileReader(file)) {
+                return parse(source, reader);
+            }
         } catch (CompileError e) {
             gui.sendError(e);
             return emptyCompilationUnit();

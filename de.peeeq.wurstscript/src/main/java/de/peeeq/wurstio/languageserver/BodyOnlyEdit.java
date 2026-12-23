@@ -16,7 +16,7 @@ import de.peeeq.wurstscript.parser.WPos;
  * using it, and whether an interface function has a body decides whether it is abstract. A pure Jass unit can
  * retain its declarations when only function bodies change.
  */
-final class BodyOnlyEdit {
+public final class BodyOnlyEdit {
 
     /** The one position both trees take while they are compared, so that positions never differ. */
     private static final WPos NO_POSITION = new WPos("", null, 0, 0);
@@ -25,7 +25,7 @@ final class BodyOnlyEdit {
     }
 
     /** Whether {@code fresh} differs from {@code old} in nothing but bodies, see {@link BodyOnlyEdit}. */
-    static boolean applies(CompilationUnit old, CompilationUnit fresh) {
+    public static boolean applies(CompilationUnit old, CompilationUnit fresh) {
         if (!old.getJassDecls().isEmpty() || !fresh.getJassDecls().isEmpty()) {
             if (!old.getPackages().isEmpty() || !fresh.getPackages().isEmpty()) {
                 return false;
@@ -51,7 +51,7 @@ final class BodyOnlyEdit {
      * {@link #applies} holds. Changed bodies move out of {@code fresh}; unchanged bodies keep their nodes
      * and receive the new positions, so retained translation inputs still refer to the managed model.
      */
-    static void apply(CompilationUnit old, CompilationUnit fresh) {
+    public static void apply(CompilationUnit old, CompilationUnit fresh) {
         transplant(old.getJassDecls(), fresh.getJassDecls(), false);
         transplant(old.getPackages(), fresh.getPackages(), false);
         old.setCuInfo(fresh.getCuInfo());
