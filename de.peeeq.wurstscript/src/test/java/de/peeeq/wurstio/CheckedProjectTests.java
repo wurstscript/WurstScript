@@ -16,6 +16,40 @@ import static org.testng.Assert.*;
 
 public class CheckedProjectTests {
     @Test
+    public void dispatchMatchesFreshTranslationAfterBodyAndDeclarationEdits() throws IOException {
+        Path root = Files.createTempDirectory("Grill dispatch");
+        Path source = root.resolve("Dispatch.wurst");
+        String program = """
+            package Dispatch
+            native consume(int i)
+            interface Reader
+                function read() returns int
+            class Base implements Reader
+                function read() returns int
+                    return 17
+            class Child extends Base
+                override function read() returns int
+                    return 42
+            init
+                Reader reader = new Child()
+                consume(reader.read())
+            """;
+        for (String flag : List.of("-noPJass", "-lua")) {
+            String[] args = {flag, "-out", root.resolve("result.j").toString(), source.toString()};
+            CheckedProject worker = new CheckedProject();
+            Files.writeString(source, program);
+            Result first = compare(args, worker);
+            assertTrue(first.script.contains("42"), first.diagnostics.toString());
+            Files.writeString(source, program.replace("42", "73"));
+            assertTrue(compare(args, worker).script.contains("73"));
+            Files.writeString(source, program.replace("    override function read() returns int\n        return 42\n", ""));
+            assertTrue(compare(args, worker).script.contains("17"));
+            Files.writeString(source, program);
+            assertEquals(compare(args, worker), first);
+        }
+    }
+
+    @Test
     public void changingWorkspaceOptionsRechecksUnchangedJass() throws IOException {
         Path root = Files.createTempDirectory("Grill options");
         Path source = root.resolve("blizzard.j");

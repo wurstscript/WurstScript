@@ -8,6 +8,7 @@ import de.peeeq.wurstscript.ast.WurstModel;
 import de.peeeq.wurstscript.attributes.CompileError;
 import de.peeeq.wurstscript.gui.WurstGui;
 import de.peeeq.wurstscript.gui.WurstGuiCliImpl;
+import de.peeeq.wurstscript.translation.imtranslation.ImTranslator;
 import org.eclipse.jdt.annotation.Nullable;
 
 import java.io.File;
@@ -29,6 +30,7 @@ final class CheckedProject {
     }
 
     private final Map<String, Source> sources = new LinkedHashMap<>();
+    final ImTranslator.MethodImplementations implementations = new ImTranslator.MethodImplementations();
     private List<String> arguments = List.of();
     private List<String> roots = List.of();
     private Map<String, String> libraries = Map.of();
@@ -38,6 +40,7 @@ final class CheckedProject {
 
     void discard() {
         checked = null;
+        implementations.clear();
         arguments = List.of();
         roots = List.of();
         libraries = Map.of();
@@ -62,6 +65,7 @@ final class CheckedProject {
         // The worker command line is fixed, but Main merges workspace options again on each request.
         List<String> effectiveArgs = args.arguments();
         List<String> inputs = compiler.collectInputs().stream().map(File::getAbsolutePath).toList();
+        compiler.useCheckedProject(this);
         edited.clear();
         WurstModel previous = checked;
         if (previous != null && arguments.equals(effectiveArgs) && roots.equals(inputs) && sameLibraries(compiler, args)
@@ -71,7 +75,6 @@ final class CheckedProject {
         discard();
         arguments = effectiveArgs;
         roots = inputs;
-        compiler.captureInputs(this);
         WurstModel model = compiler.parseInputs();
         libraries = compiler.libraryPaths();
         return model;

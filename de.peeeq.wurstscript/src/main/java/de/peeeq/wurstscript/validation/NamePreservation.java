@@ -44,14 +44,19 @@ public final class NamePreservation {
     /** Immutable source identities copied into private IM before scoped AST metadata is restored. */
     public static Set<NameDef> preservedVariables(Collection<CompilationUnit> units) {
         Set<NameDef> result = Collections.newSetFromMap(new IdentityHashMap<>());
-        java.util.ArrayDeque<Element> todo = new java.util.ArrayDeque<>(units);
-        while (!todo.isEmpty()) {
-            Element element = todo.removeLast();
-            if (element instanceof NameDef definition && definition.hasAnnotation(ANNOTATION)) {
-                result.add(definition);
+        // Only declarations with an annotation can be preserved. Let the generated visitor
+        // traverse the tree without queueing every node or checking every name.
+        var annotations = new Element.DefaultVisitor() {
+            @Override
+            public void visit(Annotation annotation) {
+                super.visit(annotation);
+                if (annotation.getParent().getParent() instanceof NameDef definition
+                        && definition.hasAnnotation(ANNOTATION)) {
+                    result.add(definition);
+                }
             }
-            for (int i = 0; i < element.size(); i++) todo.add(element.get(i));
-        }
+        };
+        units.forEach(unit -> unit.accept(annotations));
         return Collections.unmodifiableSet(result);
     }
 

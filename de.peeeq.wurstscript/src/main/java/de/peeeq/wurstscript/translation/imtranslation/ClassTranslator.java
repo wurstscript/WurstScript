@@ -9,6 +9,7 @@ import de.peeeq.wurstscript.types.*;
 import de.peeeq.wurstscript.utils.Pair;
 
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -19,6 +20,8 @@ import static de.peeeq.wurstscript.jassIm.JassIm.*;
 public class ClassTranslator {
 
     private final ClassDef classDef;
+    // The binding from a subclass to this declaring class is the same for every method.
+    private final Map<ClassDef, VariableBinding> subclassBindings = new IdentityHashMap<>(0);
     private final ImTranslator translator;
     //	/** list of statements to initialize a new object **/
     final private List<Pair<ImVar, VarInitialization>> dynamicInits;
@@ -260,13 +263,10 @@ public class ClassTranslator {
                 FuncDef subM = subE.getValue();
                 ClassDef subC = subE.getKey();
 
-                WurstTypeClass ct = getExtendedClassType(subC);
-                VariableBinding typeBinding;
-                if (ct == null) {
-                    typeBinding = VariableBinding.emptyMapping();
-                } else {
-                    typeBinding = ct.getTypeArgBinding();
-                }
+                VariableBinding typeBinding = subclassBindings.computeIfAbsent(subC, subclass -> {
+                    WurstTypeClass ct = getExtendedClassType(subclass);
+                    return ct == null ? VariableBinding.emptyMapping() : ct.getTypeArgBinding();
+                });
 
                 ImClass subClass = translator.getClassFor(subC);
                 ImMethod subMethod = translator.getMethodFor(subM);

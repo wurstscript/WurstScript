@@ -710,6 +710,9 @@ public class ImTranslator implements SpecialisationLookup {
     }
 
     public Map<TypeParamDef, ImTypeVar> getTypeVarOverridesForFunction(ImFunction f) {
+        if (f.getTypeVariables().isEmpty()) {
+            return Collections.emptyMap();
+        }
         Map<TypeParamDef, ImTypeVar> result = new IdentityHashMap<>();
         for (ImTypeVar tv : f.getTypeVariables()) {
             TypeParamDef tp = typeVariableReverse.get(tv);
@@ -838,6 +841,26 @@ public class ImTranslator implements SpecialisationLookup {
      * translates a program
      */
     public ImProg translateProg() {
+        return translateProg(null);
+    }
+
+    /**
+     * Only for a serial worker translating the same complete, checked declaration graph.
+     * Body edits keep those declarations (including interface defaults and module instances).
+     * The owner must clear the table on a full load. There are no IM nodes to copy into a fork.
+     */
+    public static final class MethodImplementations {
+        private final Map<FuncDef, Map<ClassDef, FuncDef>> methods = new IdentityHashMap<>();
+
+        public void clear() {
+            methods.clear();
+        }
+    }
+
+    private @Nullable MethodImplementations implementations;
+
+    public ImProg translateProg(@Nullable MethodImplementations implementations) {
+        this.implementations = implementations;
         try {
             globalInitFunc = ImFunction(emptyTrace, "initGlobals", ImTypeVars(), ImVars(), ImVoid(), ImVars(), ImStmts(), flags());
             addFunction(getGlobalInitFunc());
@@ -893,6 +916,8 @@ public class ImTranslator implements SpecialisationLookup {
                     + ": "
                     + t.getMessage()
                     + "\nPlease open a ticket with source code and the error log.", t);
+        } finally {
+            this.implementations = null;
         }
     }
 
@@ -1311,6 +1336,9 @@ public class ImTranslator implements SpecialisationLookup {
                 natives.put(f.getName(), f);
             }
         }
+        if (removed.isEmpty()) {
+            return;
+        }
         // rewrite removed links
         imProg.accept(new ImProg.DefaultVisitor() {
             public void visit(ImFunctionCall e) {
@@ -1557,6 +1585,12 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
     }
 
     private void addFunction(ImFunction f, TranslatedToImFunction funcDef) {
+        // A class-backed closure owns its implementation immediately. Staging it among global
+        // functions and removing it by identity scans the entire list for every closure.
+        if (funcDef instanceof ExprClosure closure && !(closure.attrExpectedTypAfterOverloading() instanceof WurstTypeCode)) {
+            getClassForClosure(closure).getFunctions().add(f);
+            return;
+        }
         ImClass classForFunc = getClassForFunc(funcDef);
         if (classForFunc != null) {
             addClassFunction(classForFunc, f);
@@ -2039,8 +2073,9 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
 
 
     public ImFunction getFuncFor(TranslatedToImFunction funcDef) {
-        if (functionMap.containsKey(funcDef)) {
-            return requested(functionMap.get(funcDef));
+        ImFunction existing = functionMap.get(funcDef);
+        if (existing != null) {
+            return requested(existing);
         }
         requireCompilationUnit(funcDef);
         String name = getNameFor(funcDef);
@@ -2411,7 +2446,7 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
             return Collections.emptyMap();
         }
         ClassOrInterface owner = varDef.attrNearestClassOrInterface();
-        if (owner == null) {
+        if (owner == null || owner.getTypeParameters().isEmpty()) {
             return Collections.emptyMap();
         }
         Map<TypeParamDef, ImTypeVar> result = new IdentityHashMap<>();
@@ -2453,7 +2488,7 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
     }
 
     public List<ImStmt> translateStatements(ImFunction f, List<WStatement> statements) {
-        List<ImStmt> result = Lists.newArrayList();
+        List<ImStmt> result = new ArrayList<>(statements.size());
         Map<TypeParamDef, ImTypeVar> ov = getTypeVarOverridesForFunction(f);
         pushTypeVarOverrides(ov);
         try {
@@ -3017,6 +3052,14 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
             // private functions cannot be overridden
             return Collections.emptyMap();
         }
+        MethodImplementations cache = implementations;
+        if (cache != null) {
+            return cache.methods.computeIfAbsent(func, f -> resolveImplementations(instances, f));
+        }
+        return resolveImplementations(instances, func);
+    }
+
+    private static Map<ClassDef, FuncDef> resolveImplementations(Collection<ClassDef> instances, FuncDef func) {
         Map<ClassDef, FuncDef> result = Maps.newLinkedHashMap();
         // The declaration is already known. General member lookup also searches every enclosing scope and
         // adapts all same-named overloads for each subclass; only this declaration's receiver needs binding.
