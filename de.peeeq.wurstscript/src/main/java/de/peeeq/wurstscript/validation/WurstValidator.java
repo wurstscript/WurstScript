@@ -59,7 +59,7 @@ public class WurstValidator {
     private final Map<ClassDef, Map<GlobalVarDef, Integer>> classVarInitOrderCache = new HashMap<>();
     private final Map<GlobalVarDef, Boolean> guaranteedClassFieldInitCache = new IdentityHashMap<>();
     private final Map<GlobalVarDef, List<GlobalVarDef>> moduleFieldCopiesCache = new IdentityHashMap<>();
-    private NamePreservation.RuntimeNameIndex runtimeNameIndex;
+    private NamePreservation.@Nullable RuntimeNameIndex runtimeNameIndex;
     private boolean moduleFieldCopiesIndexed;
 
     /**
@@ -91,7 +91,6 @@ public class WurstValidator {
             guaranteedClassFieldInitCache.clear();
             moduleFieldCopiesCache.clear();
             moduleFieldCopiesIndexed = false;
-            trveWrapperFuncs.clear();
             wrapperCalls.clear();
             prepareNamePreservation();
 
@@ -2419,8 +2418,10 @@ public class WurstValidator {
         String funcName;
         if (call instanceof FunctionCall fcall) {
             funcName = fcall.getFuncName();
-            HashSet<FunctionCall> fcalls = wrapperCalls.computeIfAbsent(funcName, (String s) -> new HashSet<>());
-            fcalls.add(fcall);
+            // prepareNamePreservation has already found wrappers, including those declared after this call.
+            if (trveWrapperFuncs.contains(funcName)) {
+                wrapperCalls.computeIfAbsent(funcName, s -> new HashSet<>()).add(fcall);
+            }
         } else if (call instanceof ExprNewObject) {
             funcName = "constructor";
         } else {
@@ -3923,7 +3924,7 @@ public class WurstValidator {
 
     public void prepareNamePreservation() {
         NamePreservation.clearSyntheticMarkers(prog);
-        runtimeNameIndex = NamePreservation.indexGlobals(compilationUnits);
+        runtimeNameIndex = null;
         trveWrapperFuncs.clear();
         recomputeTrvePreservation();
     }
@@ -3947,6 +3948,9 @@ public class WurstValidator {
 
         };
         compilationUnits.forEach(cu -> cu.accept(directCalls));
+        if (trveWrapperFuncs.isEmpty()) {
+            return;
+        }
 
         // Repeat the cheap call pass so calls which precede their wrapper declaration are covered.
         Element.DefaultVisitor wrapperCalls = new Element.DefaultVisitor() {
@@ -3991,6 +3995,11 @@ public class WurstValidator {
     }
 
     private void preserveVariableName(String variableName) {
+        // Indexing also resolves every global's type to include lowered tuple components.
+        // Only a concrete variable event name needs this work.
+        if (runtimeNameIndex == null) {
+            runtimeNameIndex = NamePreservation.indexGlobals(compilationUnits);
+        }
         runtimeNameIndex.preserve(variableName);
     }
 

@@ -1,8 +1,6 @@
 package de.peeeq.wurstio.languageserver;
 
-import com.google.common.base.Charsets;
 import com.google.common.collect.*;
-import com.google.common.io.Files;
 import de.peeeq.wurstio.ModelChangedException;
 import de.peeeq.wurstio.WurstCompilerJassImpl;
 import de.peeeq.wurstio.utils.FileUtils;
@@ -23,9 +21,12 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -202,11 +203,16 @@ public class ModelManagerImpl implements ModelManager {
                 System.err.println("No wurst folder found, using complete directory instead.");
                 wurstFolder = projectPath;
             }
-            parseProjectFilesAhead(wurstFolder);
+            List<WFile> files = new ArrayList<>();
+            collectLoadedSources(wurstFolder, files);
+            loadRoots = new HashMap<>();
             try {
-                processWurstFiles(wurstFolder);
+                parseProjectFilesAhead(files);
+                for (WFile file : files) {
+                    processWurstFile(file);
+                }
             } finally {
-                aheadParses.clear();
+                finishLoad();
             }
         } catch (Exception e) {
             WLogger.severe(e);
@@ -226,16 +232,6 @@ public class ModelManagerImpl implements ModelManager {
         }
     }
 
-    private void processWurstFiles(File dir) {
-        for (File f : getFiles(dir)) {
-            if (f.isDirectory()) {
-                processWurstFiles(f);
-            } else if (isLoadedSource(f)) {
-                processWurstFile(WFile.create(f));
-            }
-        }
-    }
-
     private static boolean isLoadedSource(File f) {
         return f.getName().endsWith(".wurst") || f.getName().endsWith(".jurst") || f.getName().endsWith(".j");
     }
@@ -246,9 +242,9 @@ public class ModelManagerImpl implements ModelManager {
      * The files of a project and of its libraries are parsed by several threads before the load asks for them. Parsing
      * is the part of a load which depends on nothing but the text of one file, so it is the only part which moves: the
      * load stays the sequential walk it was (the files are added to the model in the same order, the imports are
-     * resolved depth first as before) and takes the parse of a file from here when the text it reads is the text which
-     * was parsed, compared character by character: a digest would take the parse of a text with the same digest. A file
-     * which was not parsed ahead, or has another text now, is parsed when the load comes to it.
+     * resolved depth first as before). Within one load we reuse a disk read while the file's metadata is unchanged.
+     * If the file changes or an editor buffer supersedes it, compare the new text with the parsed text character
+     * by character. Different texts can have the same hash.
      * <p>
      * The number of threads is {@code -Dwurst.parseThreads=n}, by default the number of processors up to 8; 1 parses
      * nothing ahead.
@@ -259,7 +255,44 @@ public class ModelManagerImpl implements ModelManager {
     private int parseThreads = Integer.getInteger("wurst.parseThreads",
         Math.min(8, Runtime.getRuntime().availableProcessors()));
     private final Map<WFile, ParsedAhead> aheadParses = new HashMap<>();
+    private final Map<WFile, DiskSource> aheadSources = new HashMap<>();
+    private @Nullable Map<File, WFile> loadRoots;
     private int parsesTakenAhead = 0;
+
+    private void finishLoad() {
+        aheadParses.clear();
+        aheadSources.clear();
+        loadRoots = null;
+    }
+
+    // Only shared between the two stages of a single load. A changed or replaced file needs
+    // a fresh read, and a buffer opened during parsing always takes precedence over disk.
+    private record DiskSource(BasicFileAttributes attributes, String text) {
+        boolean matches(BasicFileAttributes current) {
+            return attributes.lastModifiedTime().equals(current.lastModifiedTime())
+                && attributes.size() == current.size()
+                && Objects.equals(attributes.fileKey(), current.fileKey());
+        }
+    }
+
+    private String readAhead(WFile file) throws IOException {
+        BasicFileAttributes attributes = Files.readAttributes(file.getPath(), BasicFileAttributes.class);
+        String text = readSource(file);
+        aheadSources.put(file, new DiskSource(attributes, text));
+        return text;
+    }
+
+    private String diskContents(WFile file) throws IOException {
+        DiskSource source = aheadSources.remove(file);
+        if (source != null && source.matches(Files.readAttributes(file.getPath(), BasicFileAttributes.class))) {
+            return source.text();
+        }
+        return readSource(file);
+    }
+
+    String readSource(WFile file) throws IOException {
+        return new String(Files.readAllBytes(file.getPath()), UTF_8);
+    }
 
     /** 1 parses every file when the load comes to it, as a load did before files were parsed ahead. */
     public void setParseThreads(int threads) {
@@ -347,19 +380,15 @@ public class ModelManagerImpl implements ModelManager {
     }
 
     /** The files of the project folder, in the order the load reads them. */
-    private void parseProjectFilesAhead(File wurstFolder) {
+    private void parseProjectFilesAhead(List<WFile> files) {
         if (parseThreads <= 1) {
             return;
         }
-        List<WFile> files = new ArrayList<>();
-        collectLoadedSources(wurstFolder, files);
         Map<WFile, String> sources = new LinkedHashMap<>();
         for (WFile file : files) {
             try {
-                String contents = readCompilationUnitContents(file, true);
-                if (contents != null) {
-                    sources.put(file, contents);
-                }
+                sources.put(file, bufferManager.getTextDocumentVersion(file) >= 0
+                    ? bufferManager.getBuffer(file) : readAhead(file));
             } catch (IOException e) {
                 // the load reads the file again, and reports what it finds
                 WLogger.debug("not parsing " + file + " ahead: " + e);
@@ -406,7 +435,8 @@ public class ModelManagerImpl implements ModelManager {
                     continue;
                 }
                 try {
-                    level.put(WFile.create(file), new String(java.nio.file.Files.readAllBytes(file.toPath()), UTF_8));
+                    WFile source = WFile.create(file);
+                    level.put(source, readAhead(source));
                 } catch (IOException e) {
                     // the load reads the file again, and reports what it finds
                     WLogger.debug("not parsing " + file + " ahead: " + e);
@@ -439,11 +469,12 @@ public class ModelManagerImpl implements ModelManager {
     }
 
     private void addImportedLibs(WurstCompilerJassImpl comp, WurstModel m) {
+        loadRoots = new HashMap<>();
         try {
             parseLibrariesAhead(comp, m);
             comp.addImportedLibs(m, this::addCompilationUnit);
         } finally {
-            aheadParses.clear();
+            finishLoad();
         }
     }
 
@@ -651,8 +682,7 @@ public class ModelManagerImpl implements ModelManager {
     private CompilationUnit addCompilationUnit(File file) {
         WFile wFile = WFile.create(file);
         try {
-            String contents = new String(java.nio.file.Files.readAllBytes(file.toPath()), UTF_8);
-            return replaceCompilationUnit(wFile, contents, true);
+            return replaceCompilationUnit(wFile, diskContents(wFile), true);
         } catch (IOException e) {
             WLogger.severe(e);
             return null;
@@ -753,8 +783,9 @@ public class ModelManagerImpl implements ModelManager {
      * Puts a newly parsed unit into the model, and returns the unit which is in the model for it now: the one of the
      * model itself when the new one changes nothing but bodies and was moved into it (BodyOnlyEdit).
      */
-    private CompilationUnit updateModel(CompilationUnit cu, WurstGui gui) {
-        parseErrors.put(wFile(cu), new ArrayList<>(gui.getErrorsAndWarnings()));
+    private CompilationUnit updateModel(WFile file, CompilationUnit cu, WurstGui gui) {
+        compilationunitFile.put(cu, file);
+        parseErrors.put(file, new ArrayList<>(gui.getErrorsAndWarnings()));
 
         WurstModel model2 = model;
         if (model2 == null) {
@@ -767,7 +798,7 @@ public class ModelManagerImpl implements ModelManager {
             boolean updated = false;
             while (it.hasNext()) {
                 CompilationUnit c = it.next();
-                if (wFile(c).equals(wFile(cu))) {
+                if (wFile(c).equals(file)) {
                     if (gui.getErrorCount() == 0 && BodyOnlyEdit.applies(c, cu)) {
                         // Nothing another unit sees has changed: what it resolved to stays, and only this unit
                         // has to be checked again.
@@ -1095,19 +1126,17 @@ public class ModelManagerImpl implements ModelManager {
         if (preferOpenBuffer && bufferManager.getTextDocumentVersion(filename) >= 0) {
             return bufferManager.getBuffer(filename);
         }
-        File file;
+        String contents;
         try {
-            file = filename.getFile();
+            contents = diskContents(filename);
+        } catch (NoSuchFileException e) {
+            return null;
         } catch (FileNotFoundException e) {
             WLogger.info("Cannot read compilation unit for " + filename + "\n" + e);
             return null;
         }
-        if (!file.exists()) {
-            return null;
-        }
-        String contents = Files.toString(file, Charsets.UTF_8);
         if (bufferManager.getTextDocumentVersion(filename) < 0) {
-            bufferManager.updateFile(WFile.create(file), contents);
+            bufferManager.updateFile(filename, contents);
         }
         return contents;
     }
@@ -1146,7 +1175,7 @@ public class ModelManagerImpl implements ModelManager {
         if (isUnderDependenciesFolder(filename)) {
             cu.getCuInfo().setLibrary(true);
         }
-        cu = updateModel(cu, gui);
+        cu = updateModel(filename, cu, gui);
         fileHashcodes.put(filename, newHash);
         if (reportErrors) {
             if (gui.getErrorCount() > 0) {
@@ -1652,9 +1681,17 @@ public class ModelManagerImpl implements ModelManager {
      * or a CU that has already been loaded into the model.
      */
     private boolean isInWurstFolder(WFile file) {
-        return Stream.concat(Stream.of(projectPath), dependencies.stream()).anyMatch(p ->
-                FileUtils.isInDirectoryTrans(file, WFile.create(new File(p, "wurst"))));
+        return Stream.concat(Stream.of(projectPath), dependencies.stream())
+            .anyMatch(p -> FileUtils.isInDirectoryTrans(file, sourceRoot(p)));
+    }
 
+    private WFile sourceRoot(File project) {
+        // Canonicalising a root touches the filesystem. Resolve it once per load, even for
+        // dependencies considered for every imported file. Interactive edits use fresh paths.
+        if (loadRoots == null) {
+            return WFile.create(new File(project, "wurst"));
+        }
+        return loadRoots.computeIfAbsent(project, p -> WFile.create(new File(p, "wurst")));
     }
 
     private boolean isAlreadyLoaded(WFile file) {
