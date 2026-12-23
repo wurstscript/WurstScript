@@ -15,6 +15,7 @@ import de.peeeq.wurstscript.utils.Utils;
 import org.eclipse.jdt.annotation.Nullable;
 
 import java.util.*;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import static de.peeeq.wurstscript.jassAst.JassAst.*;
@@ -26,6 +27,7 @@ public class ImToJassTranslator {
     private final ImFunction mainFunc;
     private final ImFunction confFunction;
     private @Nullable JassProg prog;
+    private IncrementalJass.@Nullable Request emission;
     private final Stack<ImFunction> translatingFunctions = new Stack<>();
     private final Set<ImFunction> translatedFunctions = Sets.newLinkedHashSet();
     /** Functions reached only through ExecuteFunc, which are translated after the ordered traversal. */
@@ -40,7 +42,7 @@ public class ImToJassTranslator {
     private final Multimap<ImFunction, String> usedLocalNames = HashMultimap.create();
 
     void recordSource(de.peeeq.wurstscript.jassAst.Element element, WPos source) {
-        if (!source.getFile().isEmpty()) {
+        if (emission == null && !source.getFile().isEmpty()) {
             prog.attrSourceMap().put(element, source);
         }
     }
@@ -51,6 +53,14 @@ public class ImToJassTranslator {
         this.calledFunctions = calledFunctions;
         this.mainFunc = mainFunc;
         this.confFunction = confFunction;
+    }
+
+    /** Only the CLI consumes text directly. Its partial tree must never escape to AST or source-map users. */
+    public Supplier<String> translateForPrinting(IncrementalJass cache, boolean withSpace) {
+        var request = cache.new Request(withSpace);
+        emission = request;
+        JassProg result = translate();
+        return () -> request.print(result);
     }
 
     public JassProg translate() {
@@ -217,7 +227,9 @@ public class ImToJassTranslator {
             for (ImVar v : imFunc.getLocals()) {
                 jf.getLocals().add(getJassVarFor(v));
             }
-            imFunc.getBody().translate(jf.getBody(), jf, this);
+            if (emission == null || !emission.reuse(imFunc, jf, this)) {
+                imFunc.getBody().translate(jf.getBody(), jf, this);
+            }
         }
 
     }

@@ -8,6 +8,7 @@ import de.peeeq.wurstscript.ast.WurstModel;
 import de.peeeq.wurstscript.attributes.CompileError;
 import de.peeeq.wurstscript.gui.WurstGui;
 import de.peeeq.wurstscript.gui.WurstGuiCliImpl;
+import de.peeeq.wurstscript.translation.imtojass.IncrementalJass;
 import de.peeeq.wurstscript.translation.imtranslation.ImTranslator;
 import org.eclipse.jdt.annotation.Nullable;
 
@@ -31,6 +32,7 @@ final class CheckedProject {
 
     private final Map<String, Source> sources = new LinkedHashMap<>();
     final ImTranslator.MethodImplementations implementations = new ImTranslator.MethodImplementations();
+    final IncrementalJass jass = new IncrementalJass();
     private List<String> arguments = List.of();
     private List<String> roots = List.of();
     private Map<String, String> libraries = Map.of();
@@ -41,6 +43,7 @@ final class CheckedProject {
     void discard() {
         checked = null;
         implementations.clear();
+        jass.clear();
         arguments = List.of();
         roots = List.of();
         libraries = Map.of();

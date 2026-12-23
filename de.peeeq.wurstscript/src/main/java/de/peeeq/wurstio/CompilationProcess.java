@@ -10,8 +10,6 @@ import de.peeeq.wurstscript.ast.WurstModel;
 import de.peeeq.wurstscript.attributes.CompileError;
 import de.peeeq.wurstscript.gui.WurstGui;
 import de.peeeq.wurstscript.intermediatelang.interpreter.ILStackFrame;
-import de.peeeq.wurstscript.jassAst.JassProg;
-import de.peeeq.wurstscript.jassprinter.JassPrinter;
 import de.peeeq.wurstscript.luaAst.LuaCompilationUnit;
 import de.peeeq.wurstscript.translation.imtranslation.ImTranslator;
 import de.peeeq.wurstscript.translation.lua.translation.LuaAssertions;
@@ -116,19 +114,14 @@ public class CompilationProcess {
             outputMapscript = timeTaker.measure("Write Lua",
                 () -> writeMapscript(compiledLua));
         } else {
-            JassProg jassProg = timeTaker.measure("Transform program to Jass",
-                compiler::transformProgToJass);
+            Supplier<String> print = timeTaker.measure("Transform program to Jass", compiler::prepareJassOutput);
 
-            if (jassProg == null || gui.getErrorCount() > 0) {
+            if (print == null || gui.getErrorCount() > 0) {
                 return null;
             }
 
-            boolean withSpace = !runArgs.isOptimize();
             gui.sendProgress("Printing Jass");
-
-            JassPrinter printer = new JassPrinter(withSpace, jassProg);
-            mapScript = timeTaker.measure("Print Jass",
-                (Supplier<String>) printer::printProg);
+            mapScript = timeTaker.measure("Print Jass", print);
 
             CharSequence compiledJass = mapScript;
             outputMapscript = timeTaker.measure("Write Jass",
