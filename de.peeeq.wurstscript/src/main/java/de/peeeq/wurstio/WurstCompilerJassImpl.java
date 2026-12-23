@@ -236,7 +236,7 @@ public class WurstCompilerJassImpl implements WurstCompiler {
 
     private @Nullable CheckedProject projectInputs;
 
-    void captureInputs(CheckedProject project) {
+    void useCheckedProject(CheckedProject project) {
         projectInputs = project;
     }
 
@@ -768,7 +768,7 @@ public class WurstCompilerJassImpl implements WurstCompiler {
             imProg = imTranslator.imProg();
         } else {
             imTranslator = new ImTranslator(root, errorHandler.isUnitTestMode(), runArgs, compilationUnits);
-            imProg = imTranslator.translateProg();
+            imProg = imTranslator.translateProg(projectInputs == null ? null : projectInputs.implementations);
         }
         // Before any compile-time function runs: the library asks whether this compiler lowers CodeList.
         CodeListSupport.markSupported(imProg);
