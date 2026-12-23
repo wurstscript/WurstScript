@@ -9,11 +9,38 @@ import org.testng.annotations.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.testng.Assert.*;
 
 public class CheckedProjectTests {
+    @Test
+    public void changingWorkspaceOptionsRechecksUnchangedJass() throws IOException {
+        Path root = Files.createTempDirectory("Grill options");
+        Path source = root.resolve("blizzard.j");
+        Files.writeString(source, "function getFadeFromSeconds takes real seconds returns integer\n"
+            + "    return 128 / seconds\nendfunction\n");
+        Files.writeString(root.resolve("wurst.build"), "projectName: CheckOptions\n");
+        Path options = root.resolve("wurst_run.args");
+        Files.writeString(options, "-noPJass\n-legacyJassChecks\n");
+        CheckedProject worker = new CheckedProject();
+        RunArgs cli = new RunArgs("-workspaceroot", root.toString(), "-out", root.resolve("result.j").toString(),
+            source.toString());
+        Result legacy = compare(workspaceArgs(root, cli), worker);
+        assertTrue(legacy.diagnostics.toString().contains("Warning"));
+        Files.writeString(options, "-noPJass\n");
+        Result strict = compare(workspaceArgs(root, cli), worker);
+        assertTrue(strict.diagnostics.toString().contains("Cannot return"));
+        assertNotEquals(strict, legacy);
+    }
+
+    private String[] workspaceArgs(Path root, RunArgs cli) {
+        var merged = new ArrayList<>(cli.arguments());
+        merged.addAll(Main.workspaceCompileArgs(root.toString(), cli));
+        return merged.toArray(String[]::new);
+    }
+
     @Test
     public void retainOnlyWarningsFromUnchangedUnits() throws IOException {
         Path root = Files.createTempDirectory("Grill warnings");

@@ -16,7 +16,7 @@ import java.io.Reader;
 import java.nio.file.Files;
 import java.util.*;
 
-/** One serial Grill worker, with immutable arguments. Never retain a compiler, IM or compile-time result. */
+/** One serial Grill worker. Never retain a compiler, IM or compile-time result. */
 final class CheckedProject {
     private static final class Source {
         final byte[] bytes;
@@ -29,6 +29,7 @@ final class CheckedProject {
     }
 
     private final Map<String, Source> sources = new LinkedHashMap<>();
+    private List<String> arguments = List.of();
     private List<String> roots = List.of();
     private Map<String, String> libraries = Map.of();
     private @Nullable WurstModel checked;
@@ -37,6 +38,7 @@ final class CheckedProject {
 
     void discard() {
         checked = null;
+        arguments = List.of();
         roots = List.of();
         libraries = Map.of();
         sources.clear();
@@ -57,14 +59,17 @@ final class CheckedProject {
     }
 
     @Nullable WurstModel load(WurstCompilerJassImpl compiler, RunArgs args) {
+        // The worker command line is fixed, but Main merges workspace options again on each request.
+        List<String> effectiveArgs = args.arguments();
         List<String> inputs = compiler.collectInputs().stream().map(File::getAbsolutePath).toList();
         edited.clear();
         WurstModel previous = checked;
-        if (previous != null && roots.equals(inputs) && sameLibraries(compiler, args)
+        if (previous != null && arguments.equals(effectiveArgs) && roots.equals(inputs) && sameLibraries(compiler, args)
                 && refresh(previous, args)) {
             return previous;
         }
         discard();
+        arguments = effectiveArgs;
         roots = inputs;
         compiler.captureInputs(this);
         WurstModel model = compiler.parseInputs();
