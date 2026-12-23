@@ -32,8 +32,14 @@ public class CompilationProcess {
     private final WurstGui gui;
     private final RunArgs runArgs;
     private final TimeTaker timeTaker;
+    private final @Nullable CheckedProject project;
 
     public CompilationProcess(WurstGui gui, RunArgs runArgs) {
+        this(gui, runArgs, null);
+    }
+
+    CompilationProcess(WurstGui gui, RunArgs runArgs, @Nullable CheckedProject project) {
+        this.project = project;
         this.gui = gui;
         this.runArgs = runArgs;
         if (runArgs.isMeasureTimes()) {
@@ -58,8 +64,8 @@ public class CompilationProcess {
         for (String file : runArgs.getFiles()) {
             compiler.loadFiles(file);
         }
-        WurstModel model = timeTaker.measure("parse files",
-            compiler::parseFiles);
+        WurstModel model = timeTaker.measure("parse files", () -> project == null
+            ? compiler.parseFiles() : project.load(compiler, runArgs));
 
         if (gui.getErrorCount() > 0) {
             return null;
@@ -68,8 +74,11 @@ public class CompilationProcess {
             return null;
         }
 
-        timeTaker.measure("Typecheck program",
-                () -> compiler.checkProg(model));
+        if (project == null) {
+            timeTaker.measure("Typecheck program", () -> compiler.checkProg(model));
+        } else {
+            project.check(compiler, model, gui, timeTaker);
+        }
 
         if (gui.getErrorCount() > 0) {
             return null;
