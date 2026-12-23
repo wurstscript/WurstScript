@@ -45,6 +45,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static de.peeeq.wurstio.CompiletimeFunctionRunner.FunctionFlagToRun.CompiletimeFunctions;
 import static de.peeeq.wurstscript.WurstOperator.PLUS;
@@ -463,6 +464,21 @@ public class WurstCompilerJassImpl implements WurstCompiler {
     }
 
     public JassProg transformProgToJass() {
+        prog = transformProgToJass(ImToJassTranslator::translate);
+        return prog;
+    }
+
+    @Nullable Supplier<String> prepareJassOutput() {
+        boolean withSpace = !runArgs.isOptimize();
+        CheckedProject project = projectInputs;
+        if (project != null) {
+            return transformProgToJass(t -> t.translateForPrinting(project.jass, withSpace));
+        }
+        JassProg result = transformProgToJass();
+        return result == null ? null : new JassPrinter(withSpace, result)::printProg;
+    }
+
+    private <T> @Nullable T transformProgToJass(Function<ImToJassTranslator, T> emit) {
         ImTranslator imTranslator2 = getImTranslator();
         ImProg imProg2 = getImProg();
         imTranslator2.assertProperties();
@@ -625,13 +641,10 @@ public class WurstCompilerJassImpl implements WurstCompiler {
         timeTaker.beginPhase("print IM as Jass");
         ImToJassTranslator translator =
             new ImToJassTranslator(getImProg(), getImTranslator().getCalledFunctions(), getImTranslator().getMainFunc(), getImTranslator().getConfFunc());
-        prog = translator.translate();
+        T output = emit.apply(translator);
         timeTaker.endPhase();
-        if (errorHandler.getErrorCount() > 0) {
-            prog = null;
-        }
         timeTaker.endPhase();
-        return prog;
+        return errorHandler.getErrorCount() > 0 ? null : output;
     }
 
     private void addJassHotCodeReloadCode() {

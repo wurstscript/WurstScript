@@ -49,8 +49,8 @@ Notes; finished-work narrative does not.
   compression must reserve identifiers appearing there. Move those bindings and references into
   `luaAst` before shortening them; do not substitute names through arbitrary Lua text or strings.
 
-- **Evaluate daemon support for Grill map builds.** The opt-in typecheck worker reuses the JVM
-  while reading every input again. Before extending that protocol to `grill build`, check the shared
+- **Evaluate daemon support for Grill map builds.** The default typecheck worker reuses the JVM,
+  checked model and matching Jass function text. Before extending that protocol to `grill build`, check the shared
   `MapRequest` pipeline on repeated builds with changed imports, dependencies, configuration and
   failed writes. Compare the scripts and map contents to fresh CLI processes and check that MPQ
   handles close after each request. Keep editor buffers separate from on-disk CLI inputs.
@@ -80,6 +80,13 @@ Notes; finished-work narrative does not.
   before mutable compile-time/backend passes; compare snapshot cost with translation and test edits,
   configuration changes, cancellation and both targets against fresh builds. This needs an explicit
   AST/IM ownership and invalidation contract before implementation. See `docs/RUNMAP_PERFORMANCE.md`.
+
+  Measure copying just the functions reachable by compile-time execution and freezing unchanged
+  runtime functions. A full `IncrementalImTranslation` fork in Grill cost more than fresh translation
+  on both Castle Fight and Zombie Defense (1115 and 699 ms median respectively over four body edits
+  each on Windows with Java 27, plus 110 and 94 ms for frontend updates). Validate reference
+  remapping and changes in generated code against fresh builds. No mutable IM or compile-time
+  result may carry over to another request.
 
 - **A dead dispatch slot survives for overloads inside a specialised class.** Two overloads of one
   source method share a declared name, so a specialised class holding only overloads still composes

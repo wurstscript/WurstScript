@@ -7,6 +7,7 @@ import de.peeeq.wurstio.gui.AboutDialog;
 import de.peeeq.wurstscript.jassAst.*;
 import de.peeeq.wurstscript.parser.WPos;
 import de.peeeq.wurstscript.utils.Utils;
+import org.eclipse.jdt.annotation.Nullable;
 
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -39,6 +40,17 @@ public class JassPrinter {
     }
 
     public void printProg(StringBuilder sb) {
+        printProg(sb, null);
+    }
+
+    /** Text-only output. Append previously emitted functions and capture newly printed ones. */
+    public String printWithFragments(Map<JassFunction, String> fragments) {
+        StringBuilder sb = new StringBuilder();
+        printProg(sb, fragments);
+        return sb.toString();
+    }
+
+    private void printProg(StringBuilder sb, @Nullable Map<JassFunction, String> fragments) {
         Preconditions.checkNotNull(sb);
         Preconditions.checkNotNull(prog);
         prog.attrLineMap().clear();
@@ -47,7 +59,16 @@ public class JassPrinter {
         printTypes(sb, prog.getDefs());
         printGlobals(sb, prog.getGlobals());
         printNatives(sb, prog.getNatives());
-        printFunctions(sb, prog.getFunctions());
+        for (JassFunction f : prog.getFunctions()) {
+            String saved = fragments == null ? null : fragments.get(f);
+            if (saved != null) {
+                sb.append(saved);
+            } else {
+                int start = sb.length();
+                printFunction(sb, f);
+                if (fragments != null) fragments.put(f, sb.substring(start));
+            }
+        }
         // The printer records character offsets in emission order, then converts them in one
         // forward scan. Recounting the whole buffer for each statement would be quadratic.
         int offset = 0;
@@ -141,13 +162,6 @@ public class JassPrinter {
                 // TODO check if right
             }
         });
-    }
-
-
-    private void printFunctions(StringBuilder sb, JassFunctions functions) {
-        for (JassFunction f : functions) {
-            printFunction(sb, f);
-        }
     }
 
 

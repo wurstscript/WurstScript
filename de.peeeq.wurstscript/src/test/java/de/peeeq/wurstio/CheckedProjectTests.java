@@ -16,6 +16,68 @@ import static org.testng.Assert.*;
 
 public class CheckedProjectTests {
     @Test
+    public void reuseOnlyMatchingJassAfterEdits() throws IOException {
+        Path root = Files.createTempDirectory("Grill emission");
+        Path source = root.resolve("Emit.wurst");
+        String program = """
+            package Emit
+            native consume(int i)
+            function delta(int i) returns int
+                return i + 13
+            function offset(int i) returns int
+                return i - 29
+            init
+                consume(delta(50))
+                consume(offset(70))
+            """;
+        for (String flag : List.of("-runcompiletimefunctions", "-opt")) {
+            String[] args = {"-noPJass", flag, "-out", root.resolve("result.j").toString(), source.toString()};
+            CheckedProject worker = new CheckedProject();
+            Files.writeString(source, program);
+            Result first = compare(args, worker);
+            assertTrue(first.diagnostics.isEmpty(), first.diagnostics.toString());
+            assertEquals(worker.jass.reusedFunctions(), 0);
+            assertEquals(compare(args, worker), first);
+            int all = worker.jass.reusedFunctions();
+            assertTrue(all >= 2, "Expected unchanged functions to reuse emitted Jass");
+            Files.writeString(source, program.replace("i + 13", "i - 13"));
+            assertNotEquals(compare(args, worker).script, first.script);
+            assertTrue(worker.jass.reusedFunctions() > 0 && worker.jass.reusedFunctions() < all);
+            Files.writeString(source, program.replace("delta(50)", "offset(50)"));
+            assertNotEquals(compare(args, worker).script, first.script);
+            Files.writeString(source, program.replace("delta", "changed"));
+            compare(args, worker);
+            assertEquals(worker.jass.reusedFunctions(), 0);
+        }
+    }
+
+    @Test
+    public void compiletimeEditChangesUneditedCaller() throws IOException {
+        Path root = Files.createTempDirectory("Grill compiletime");
+        Path source = root.resolve("Generated.wurst");
+        String program = """
+            package Generated
+            native consume(int i)
+            function compiletime(int i) returns int
+                return i
+            function generate() returns int
+                return 13073
+            init
+                consume(compiletime(generate()))
+            """;
+        String[] args = {"-runcompiletimefunctions", "-noPJass", "-out", root.resolve("result.j").toString(), source.toString()};
+        CheckedProject worker = new CheckedProject();
+        Files.writeString(source, program);
+        Result first = compare(args, worker);
+        assertTrue(first.script.contains("13073"), first.diagnostics.toString());
+        Files.writeString(source, program.replace("13073", "13079"));
+        Result changed = compare(args, worker);
+        assertTrue(changed.script.contains("13079"), changed.diagnostics.toString());
+        assertFalse(changed.script.contains("13073"));
+        assertEquals(compare(args, worker), changed);
+    }
+
+    @Test
     public void dispatchMatchesFreshTranslationAfterBodyAndDeclarationEdits() throws IOException {
         Path root = Files.createTempDirectory("Grill dispatch");
         Path source = root.resolve("Dispatch.wurst");
