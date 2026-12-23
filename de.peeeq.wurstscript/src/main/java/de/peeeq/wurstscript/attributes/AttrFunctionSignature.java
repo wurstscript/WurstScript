@@ -27,13 +27,11 @@ public class AttrFunctionSignature {
                 CompilerIntrinsics.NEW, Collections.emptyList(), Collections.emptyList(), returnType);
         }
         Collection<FunctionSignature> sigs = fc.attrPossibleFunctionSignatures();
-        List<WurstType> at = argTypes(fc);
-
-        FunctionSignature sig = filterSigs(sigs, at, fc);
+        FunctionSignature sig = selectSignature(fc, sigs);
 
         // ---- DEBUG: what did we pick, and what did we bind? ----
-        if (fc instanceof FunctionCall) {
-            WLogger.trace(() -> "[IMPLCONV] call=" + name(fc) + " args=" + at);
+        if (fc instanceof FunctionCall && WLogger.isTraceEnabled()) {
+            WLogger.trace(() -> "[IMPLCONV] call=" + name(fc) + " args=" + argTypes(fc));
             WLogger.trace(() -> "[IMPLCONV] mapping=" + sig.getMapping()
                 + " unbound=" + sig.getMapping().printUnboundTypeVars());
             if (fc instanceof ExprMemberMethodDot emmd) {
@@ -68,6 +66,21 @@ public class AttrFunctionSignature {
         checkCodeClosureCaptures(fc, sig);
 
         return sig;
+    }
+
+    private static FunctionSignature selectSignature(StmtCall fc, Collection<FunctionSignature> sigs) {
+        if (sigs.size() == 1) {
+            FunctionSignature only = sigs.iterator().next();
+            // With nothing to bind, a match and the no-match fallback both select this signature.
+            // Still type the arguments, especially closures that needed an expected type first.
+            if (only.getMapping().isEmpty() && !only.getMapping().hasUnboundTypeVars()) {
+                for (Expr arg : fc.getArgs()) {
+                    arg.attrTyp();
+                }
+                return only;
+            }
+        }
+        return filterSigs(sigs, argTypes(fc), fc);
     }
 
     private static void checkCodeClosureCaptures(StmtCall fc, FunctionSignature sig) {

@@ -1,6 +1,10 @@
 package de.peeeq.wurstio.languageserver;
 
+import de.peeeq.wurstscript.ast.Element;
+import de.peeeq.wurstscript.ast.ExprFunctionCall;
 import de.peeeq.wurstscript.ast.WPackage;
+import de.peeeq.wurstscript.types.WurstTypeInt;
+import de.peeeq.wurstscript.types.WurstTypeString;
 import de.peeeq.wurstscript.validation.WurstValidator;
 import org.testng.annotations.Test;
 
@@ -12,9 +16,42 @@ import java.util.List;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertSame;
 import static org.testng.Assert.assertTrue;
 
 public class SemanticValidationTests {
+    @Test
+    public void callsShareDeclarationSignaturesButInferTheirOwnTypes() throws IOException {
+        Path root = Files.createTempDirectory("wurst-signatures");
+        Path file = Files.createDirectory(root.resolve("wurst")).resolve("Calls.wurst");
+        Files.writeString(file, """
+            package Calls
+            import NoWurst
+            function consume(int x)
+            function identity<T:>(T x) returns T
+                return x
+            public function run(int i, string s)
+                consume(i)
+                consume(i)
+                identity(i)
+                identity(s)
+            """);
+        ModelManagerImpl manager = new ModelManagerImpl(root.toFile(), new BufferManager());
+        manager.buildProject();
+        assertFalse(manager.hasErrors(), manager.getFirstErrorDescription());
+        List<ExprFunctionCall> calls = new ArrayList<>();
+        manager.getCompilationUnit(WFile.create(file)).accept(new Element.DefaultVisitor() {
+            @Override
+            public void visit(ExprFunctionCall call) {
+                calls.add(call);
+            }
+        });
+        assertEquals(calls.size(), 4);
+        assertTrue(calls.get(2).attrTyp() instanceof WurstTypeInt);
+        assertTrue(calls.get(3).attrTyp() instanceof WurstTypeString);
+        assertSame(calls.get(0).attrFunctionSignature(), calls.get(1).attrFunctionSignature());
+    }
+
     @Test
     public void namePreservationDoesNotTypecheckUnrelatedGlobals() throws IOException {
         Path root = Files.createTempDirectory("wurst-preservation");

@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import de.peeeq.wurstscript.ast.*;
 import de.peeeq.wurstscript.parser.WPos;
+import de.peeeq.wurstscript.types.FunctionSignature;
 import de.peeeq.wurstscript.types.VariableBinding;
 import de.peeeq.wurstscript.types.WurstType;
 import de.peeeq.wurstscript.types.WurstTypeVararg;
@@ -20,6 +21,15 @@ public class FuncLink extends DefLink {
     private final List<String> parameterNames;
     private final List<WurstType> parameterTypes;
     private final VariableBinding mapping;
+    private @Nullable FunctionSignature signature;
+
+    /** The declaration belongs to this link. Applying inferred type arguments produces a separate signature. */
+    public FunctionSignature getSignature() {
+        if (signature == null) {
+            signature = FunctionSignature.fromNameLink(this);
+        }
+        return signature;
+    }
 
     public FuncLink(Visibility visibility, WScope definedIn, List<TypeParamDef> typeParams,
                     @Nullable WurstType receiverType, FunctionDefinition def, List<String> parameterNames, List<WurstType> parameterTypes, WurstType returnType, VariableBinding mapping) {
