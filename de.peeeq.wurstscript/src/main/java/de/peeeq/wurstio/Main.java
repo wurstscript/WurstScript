@@ -39,14 +39,18 @@ import static java.util.Arrays.asList;
 
 public class Main {
 
-    /**
-     * @param args
-     */
     public static void main(String[] args) {
+        int status = run(args);
+        if (status != 0) {
+            System.exit(status);
+        }
+    }
+
+    static int run(String[] args) {
         if (args.length == 0) {
             // If no args are passed, display help
             new RunArgs("-help");
-            return;
+            return 0;
         }
 
         WurstGui gui = null;
@@ -58,39 +62,39 @@ public class Main {
             logStartup(args);
 
             if (runArgs.showHelp()) {
-                return;
+                return 0;
             }
 
             if (runArgs.isShowVersion()) {
                 System.out.println(CompileTimeInfo.version);
-                return;
+                return 0;
             }
 
             if (runArgs.showAbout()) {
                 new AboutDialog(null, false).setVisible(true);
-                return;
+                return 0;
             }
 
             if (runArgs.isStartServer()) {
                 WurstServer.startServer();
-                return;
+                return 0;
             }
 
             if (runArgs.isLanguageServer()) {
                 LanguageServerStarter.start();
-                return;
+                return 0;
             }
 
             if (runArgs.isPrettyPrint()) {
                 PrettyUtils.pretty(runArgs.getFiles());
-                return;
+                return 0;
             }
 
             WLogger.info("runArgs.isExtractImports() = " + runArgs.isExtractImports());
             if (runArgs.isExtractImports()) {
                 File mapFile = new File(runArgs.getMapFile());
                 ImportFile.extractImportsFromMap(mapFile, runArgs);
-                return;
+                return 0;
             }
 
             if (runArgs.isExportObjects()) {
@@ -110,7 +114,7 @@ public class Main {
                         System.out.println(file.toAbsolutePath());
                     }
                 }
-                return;
+                return 0;
             }
 
             if (runArgs.isGui()) {
@@ -123,7 +127,7 @@ public class Main {
 
             if (runArgs.showLastErrors()) {
                 JOptionPane.showMessageDialog(null, "not implemented");
-                return;
+                return 0;
             }
 
             try {
@@ -166,7 +170,7 @@ public class Main {
                         WLogger.info("map build success");
                         System.out.println("Build succeeded. Output file: <" + result + ">");
                         gui.sendProgress("Finished!");
-                        return;
+                        return status(gui, runArgs);
                     }
                 }
 
@@ -189,7 +193,7 @@ public class Main {
             // TODO add additional information to source
             ErrorReporting.instance.handleSevere(t, source);
             if (!runArgs.isGui()) {
-                System.exit(2);
+                return 2;
             }
         } finally {
             if (gui != null) {
@@ -203,20 +207,20 @@ public class Main {
                             for (CompileError err : gui.getErrorList()) {
                                 System.out.println(err);
                             }
-                            // signal that there was an error when compiling
-                            System.exit(1);
+                        } else {
+                            for (CompileError err : gui.getWarningList()) {
+                                System.out.println(err);
+                            }
                         }
-                        // print warnings:
-                        for (CompileError err : gui.getWarningList()) {
-                            System.out.println(err);
-                        }
-                    }
-                    if (gui.getErrorCount() > 0) {
-                        System.exit(1);
                     }
                 }
             }
         }
+        return status(gui, runArgs);
+    }
+
+    private static int status(@Nullable WurstGui gui, RunArgs args) {
+        return gui != null && !args.isGui() && gui.getErrorCount() > 0 ? 1 : 0;
     }
 
     /**

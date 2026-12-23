@@ -20,6 +20,29 @@ public class CyclicFunctionTests extends WurstScriptTest {
     /** A Jass function takes at most 31 parameters, and a tuple counts as one per component. */
     private static final int JASS_MAX_PARAMETERS = 31;
 
+    @Test
+    public void nestedCallsWithinAndBetweenCycles() {
+        test().executeProg().lines(
+            "package test",
+            "native testSuccess()",
+            "function ping(int n) returns int",
+            "    if n <= 0",
+            "        return 0",
+            "    return pong(n - 1) + 1",
+            "function pong(int n) returns int",
+            "    return ping(n)",
+            "function left(int n) returns int",
+            "    if n <= 0",
+            "        return ping(pong(ping(pong(ping(7)))))",
+            "    return right(n - 1)",
+            "function right(int n) returns int",
+            "    return left(n)",
+            "init",
+            "    if left(right(left(1))) == 7",
+            "        testSuccess()"
+        );
+    }
+
     /**
      * Two functions in a cycle taking the same parameters in a different order.
      * <p>

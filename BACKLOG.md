@@ -49,6 +49,12 @@ Notes; finished-work narrative does not.
   compression must reserve identifiers appearing there. Move those bindings and references into
   `luaAst` before shortening them; do not substitute names through arbitrary Lua text or strings.
 
+- **Evaluate daemon support for Grill map builds.** The opt-in typecheck worker reuses the JVM
+  while reading every input again. Before extending that protocol to `grill build`, check the shared
+  `MapRequest` pipeline on repeated builds with changed imports, dependencies, configuration and
+  failed writes. Compare the scripts and map contents to fresh CLI processes and check that MPQ
+  handles close after each request. Keep editor buffers separate from on-disk CLI inputs.
+
 - **Incremental map-script declarations and build source policy.** Run, editor build and CLI build use
   the managed model; cancellation is honored at safe boundaries around shared AST preparation and
   throughout the private IM/backend work. See `docs/RUNMAP_PERFORMANCE.md`. What is left:
