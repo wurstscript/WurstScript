@@ -3,12 +3,16 @@ package de.peeeq.wurstio.languageserver;
 import de.peeeq.wurstscript.ast.CompilationUnit;
 import de.peeeq.wurstscript.ast.WurstModel;
 import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DidOpenTextDocumentParams;
+import org.eclipse.lsp4j.TextDocumentItem;
 import org.testng.annotations.Test;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -18,6 +22,7 @@ import java.util.TreeMap;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
+import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 
 /**
@@ -140,6 +145,83 @@ public class ParallelLoadTests {
         }
         assertEquals(parallel.diagnostics, sequential.diagnostics, "the diagnostics");
         assertEquals(parallel.manager.pendingAheadParses(), 0, "parses made ahead which were left over");
+    }
+
+    @Test
+    public void projectSourcesAreReadOncePerLoad() throws IOException {
+        Path root = project(false);
+        List<WFile> diskUpdates = new ArrayList<>();
+        BufferManager buffers = new BufferManager() {
+            @Override
+            public synchronized void updateFile(WFile file, String contents) {
+                diskUpdates.add(file);
+                super.updateFile(file, contents);
+            }
+        };
+        List<WFile> reads = new ArrayList<>();
+        ModelManagerImpl manager = new ModelManagerImpl(root.resolve(".").toFile(), buffers) {
+            @Override
+            String readSource(WFile file) throws IOException {
+                reads.add(file);
+                return super.readSource(file);
+            }
+        };
+        manager.setParseThreads(4);
+        manager.loadProject();
+        assertEquals(diskUpdates.size(), PROJECT_FILES, "one disk buffer update per project file");
+        assertEquals(diskUpdates.stream().distinct().count(), (long) PROJECT_FILES);
+        assertEquals(manager.parsesTakenAhead(), PROJECT_FILES);
+        manager.checkProject();
+        assertEquals(reads.size(), PROJECT_FILES + LIBRARY_FILES + 1);
+        assertEquals(reads.stream().distinct().count(), (long) reads.size(), "one read per project or library source");
+    }
+
+    @Test
+    public void changesDuringParallelParsingSupersedeTheReadAheadText() throws IOException {
+        Path root = Files.createTempDirectory("wurst-load-edits");
+        Path changed = root.resolve("wurst/P01.wurst");
+        String oldText = "package P01\nimport NoWurst\npublic function oldDiskText()\n";
+        String newText = oldText.replace("oldDiskText", "newDiskText");
+        write(changed, oldText);
+        FileTime before = Files.getLastModifiedTime(changed);
+        Path removed = root.resolve("wurst/P02.wurst");
+        write(removed, "package P02\nimport NoWurst\n");
+        write(root.resolve("wurst/P03.wurst"), "package P03\nimport NoWurst\n");
+        WFile opened = WFile.create(root.resolve("wurst/P03.wurst"));
+        BufferManager buffers = new BufferManager();
+        ModelManagerImpl manager = new ModelManagerImpl(root.toFile(), buffers) {
+            @Override
+            void parseAhead(Map<WFile, String> sources) {
+                super.parseAhead(sources);
+                if (!sources.containsKey(opened)) {
+                    return;
+                }
+                try {
+                    Files.writeString(changed, newText);
+                    // Same byte count, with a distinct timestamp even on coarse filesystems.
+                    Files.setLastModifiedTime(changed, FileTime.fromMillis(before.toMillis() + 10_000));
+                    Files.delete(removed);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                buffers.handleOpen(new DidOpenTextDocumentParams(
+                    new TextDocumentItem(opened.getUriString(), "wurst", 1,
+                        "package P03\nimport NoWurst\npublic function editorText()\n")));
+            }
+        };
+        manager.setParseThreads(4);
+        manager.loadProject();
+        assertTrue(manager.getCompilationUnit(WFile.create(changed)).toString().contains("newDiskText"));
+        assertEquals(buffers.getBuffer(WFile.create(changed)), newText);
+        assertTrue(manager.getCompilationUnit(opened).toString().contains("editorText"));
+        assertNull(manager.getCompilationUnit(WFile.create(removed)));
+        assertEquals(manager.pendingAheadParses(), 0);
+
+        Files.writeString(changed, oldText);
+        Files.setLastModifiedTime(changed, before);
+        manager.syncCompilationUnit(WFile.create(changed));
+        assertTrue(manager.getCompilationUnit(WFile.create(changed)).toString().contains("oldDiskText"));
+        assertFalse(manager.hasErrors(), manager.getFirstErrorDescription());
     }
 
     @Test

@@ -54,17 +54,9 @@ public class NameResolution {
         }
 
         List<FuncLink> result = new ArrayList<>(4);
-        WScope scope = node.attrNearestScope();
-
-        List<WScope> scopes = new ArrayList<>(8);
-        while (scope != null) {
-            scopes.add(scope);
-            scope = nextScope(scope);
-        }
-
         Set<NameDef> seen = new HashSet<>();
 
-        for (WScope s : scopes) {
+        for (WScope s = node.attrNearestScope(); s != null; s = nextScope(s)) {
             Collection<DefLink> links = scopeNameLinks(s, name);
             if (links.isEmpty()) continue;
 
@@ -174,15 +166,7 @@ public class NameResolution {
                 + " linkTypeParams=" + f.getTypeParams());
         }
 
-        WScope scope = node.attrNearestScope();
-
-        List<WScope> scopes = new ArrayList<>(8);
-        while (scope != null) {
-            scopes.add(scope);
-            scope = nextScope(scope);
-        }
-
-        for (WScope s : scopes) {
+        for (WScope s = node.attrNearestScope(); s != null; s = nextScope(s)) {
             Collection<DefLink> links = scopeNameLinks(s, name);
             if (links.isEmpty()) continue;
 
@@ -229,14 +213,7 @@ public class NameResolution {
         NameLink privateCandidate = null;
         List<NameLink> candidates = new ArrayList<>(1);
 
-        List<WScope> scopes = new ArrayList<>(8);
-        WScope scope = node.attrNearestScope();
-        while (scope != null) {
-            scopes.add(scope);
-            scope = nextScope(scope);
-        }
-
-        for (WScope s : scopes) {
+        for (WScope s = node.attrNearestScope(); s != null; s = nextScope(s)) {
             if (s instanceof LoopStatementWithVarDef loop) {
                 if (!Utils.elementContained(Optional.of(node), loop.getBody())) {
                     continue;
@@ -308,17 +285,9 @@ public class NameResolution {
             }
         }
 
-        // Collect scopes once
-        List<WScope> scopes = new ArrayList<>(8);
-        WScope scope = node.attrNearestScope();
-        while (scope != null) {
-            scopes.add(scope);
-            scope = nextScope(scope);
-        }
-
         DefLinkMatch bestMatch = null;
 
-        for (WScope s : scopes) {
+        for (WScope s = node.attrNearestScope(); s != null; s = nextScope(s)) {
             Collection<DefLink> links = scopeNameLinks(s, name);
             if (links.isEmpty()) continue;
 
@@ -519,16 +488,7 @@ public class NameResolution {
         NameLink privateCandidate = null;
         List<NameLink> candidates = new ArrayList<>(1);
 
-        // Collect scopes once
-        List<WScope> scopes = new ArrayList<>(8);
-        WScope scope = node.attrNearestScope();
-        while (scope != null) {
-            scopes.add(scope);
-            scope = nextScope(scope);
-        }
-
-
-        for (WScope s : scopes) {
+        for (WScope s = node.attrNearestScope(); s != null; s = nextScope(s)) {
             ImmutableCollection<TypeLink> links = scopeTypeLinks(s, name);
             if (links.isEmpty()) continue;
 

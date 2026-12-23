@@ -34,12 +34,19 @@ public class SccForwardExecution<T, Target extends AstElementWithBody> {
         this.f = f;
         this.method = method;
         this.method.setFuncDef(f);
-        // Use fastutil's Object2ObjectOpenHashMap for potentially better performance
         this.finalValues = new Object2ObjectOpenHashMap<>();
     }
 
     public void execute() {
         if (f.getBody().isEmpty()) {
+            return;
+        }
+        if (isStraightLine()) {
+            T value = method.startValue();
+            for (WStatement statement : f.getBody()) {
+                value = method.calculate(statement, method.merge(Collections.singleton(value)));
+            }
+            method.checkFinal(method.merge(Collections.singleton(value)));
             return;
         }
 
@@ -79,7 +86,36 @@ public class SccForwardExecution<T, Target extends AstElementWithBody> {
         method.checkFinal(finalState);
     }
 
+    /** Check the actual edges before calculating any facts. A return can jump over statements,
+     * and a loop with one successor can still have a back edge. */
+    private boolean isStraightLine() {
+        var body = f.getBody();
+        if (!body.get(0).attrPreviousStatements().isEmpty()) {
+            return false;
+        }
+        for (int i = 1; i < body.size(); i++) {
+            WStatement from = body.get(i - 1);
+            WStatement to = body.get(i);
+            List<WStatement> next = from.attrNextStatements();
+            if (next.size() != 1 || next.get(0) != to) {
+                return false;
+            }
+            List<WStatement> previous = to.attrPreviousStatements();
+            if (previous.size() != 1 || previous.get(0) != from) {
+                return false;
+            }
+        }
+        return body.get(body.size() - 1).attrNextStatements().isEmpty();
+    }
+
     private boolean analyzeComponent(List<WStatement> scc) {
+        if (scc.size() == 1) {
+            WStatement s = scc.get(0);
+            if (!s.attrNextStatements().contains(s)) {
+                finalValues.put(s, method.calculate(s, method.merge(get(s.attrPreviousStatements()))));
+                return true;
+            }
+        }
         Queue<WStatement> worklist = new ArrayDeque<>(scc);
         Set<WStatement> queued = new ObjectOpenHashSet<>(scc);
         Set<WStatement> componentMembers = new ObjectOpenHashSet<>(scc);

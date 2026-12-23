@@ -3,6 +3,8 @@ package de.peeeq.wurstscript.attributes;
 import de.peeeq.immutablecollections.ImmutableList;
 import de.peeeq.wurstscript.ast.*;
 
+import java.util.ArrayList;
+
 public class ReadVariables {
 
     public static ImmutableList<NameDef> calculate(WStatement e) {
@@ -20,16 +22,30 @@ public class ReadVariables {
     }
 
     private static ImmutableList<NameDef> generic(Element e) {
-        ImmutableList<NameDef> r = ImmutableList.emptyList();
+        // Evaluate attributes in source order. Concatenation copies its left operand, so
+        // join from the right to avoid copying the growing prefix of a long statement list.
+        ArrayList<ImmutableList<NameDef>> preceding = null;
+        ImmutableList<NameDef> last = ImmutableList.emptyList();
         for (int i = 0; i < e.size(); i++) {
-            if (e.get(i) instanceof HasReadVariables) {
-                HasReadVariables child = (HasReadVariables) e.get(i);
-                r = r.cons(child.attrReadVariables());
-            } else {
-                r = r.cons(generic(e.get(i)));
+            Element child = e.get(i);
+            ImmutableList<NameDef> reads = child instanceof HasReadVariables r ? r.attrReadVariables() : generic(child);
+            if (reads.isEmpty()) {
+                continue;
+            }
+            if (!last.isEmpty()) {
+                if (preceding == null) {
+                    preceding = new ArrayList<>();
+                }
+                preceding.add(last);
+            }
+            last = reads;
+        }
+        if (preceding != null) {
+            for (int i = preceding.size() - 1; i >= 0; i--) {
+                last = preceding.get(i).cons(last);
             }
         }
-        return r;
+        return last;
     }
 
     public static ImmutableList<NameDef> calculate(ExprVarAccess e) {
