@@ -481,23 +481,35 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
     }
 
     /** A dependency owns its returned graph before an earlier source binding can alias the graph or one of its fields. */
-    private void rememberMaterializationPaths(ILconst value, String path) {
-        if (value instanceof ILconstObject object) {
-            if (materializationPaths.putIfAbsent(object, path) != null) {
-                return;
-            }
-            for (Map.Entry<ImVar, Map<List<Integer>, ILconst>> field : object.getAttributes().rowMap().entrySet()) {
-                for (Map.Entry<List<Integer>, ILconst> element : field.getValue().entrySet()) {
-                    rememberMaterializationPaths(element.getValue(), "compiletime:" + path + "."
-                        + LuaHotReload.variableId(field.getKey()) + element.getKey());
+    private void rememberMaterializationPaths(ILconst root, String rootPath) {
+        record Visit(ILconst value, String path) {}
+        Deque<Visit> pending = new ArrayDeque<>();
+        pending.push(new Visit(root, rootPath));
+        while (!pending.isEmpty()) {
+            Visit visit = pending.pop();
+            ILconst value = visit.value();
+            String path = visit.path();
+            if (value instanceof ILconstObject object) {
+                if (materializationPaths.putIfAbsent(object, path) != null) {
+                    continue;
                 }
-            }
-        } else if (value instanceof IlConstHandle handle) {
-            materializationPaths.putIfAbsent(handle, path);
-        } else if (value instanceof ILconstTuple tuple) {
-            int index = 0;
-            for (ILconst component : tuple.values()) {
-                rememberMaterializationPaths(component, path + "/" + index++);
+                // Preserve depth-first ownership of aliases without recursing on user data.
+                List<Visit> children = new ArrayList<>();
+                for (var field : object.getAttributes().rowMap().entrySet()) {
+                    for (var element : field.getValue().entrySet()) {
+                        if (hasMaterializedValue(element.getValue())) {
+                            children.add(new Visit(element.getValue(), objectIdentity(path) + "."
+                                + LuaHotReload.variableId(field.getKey()) + element.getKey()));
+                        }
+                    }
+                }
+                children.reversed().forEach(pending::push);
+            } else if (value instanceof IlConstHandle handle) {
+                materializationPaths.putIfAbsent(handle, path);
+            } else if (value instanceof ILconstTuple tuple) {
+                for (int i = tuple.values().size() - 1; i >= 0; i--) {
+                    pending.push(new Visit(tuple.values().get(i), path + "/" + i));
+                }
             }
         }
     }
@@ -520,6 +532,10 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             Element trace = obj.getTrace();
 
             delayedActions.add(() -> {
+                if (obj.isDestroyed()) {
+                    // This expression's id can already belong to a different object.
+                    return;
+                }
                 for (Map.Entry<ImVar, Map<List<Integer>, ILconst>> entry : obj.getAttributes().rowMap().entrySet()) {
                     ImVar var = entry.getKey();
                     Map<List<Integer>, ILconst> value1 = entry.getValue();
@@ -592,9 +608,18 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
      * constants.
      */
     private String globalIdentity(ImVar global) {
-        String identity = "compiletime:" + pendingPath;
+        String identity = objectIdentity(pendingPath);
         translator.setCompiletimeGlobalIdentity(global, identity);
         return identity;
+    }
+
+    /** Bound the space used by the prefixes of a long chain while retaining a stable owner on hot reload. */
+    private static String objectIdentity(String path) {
+        if (path.length() > 1024) {
+            return "compiletime:sha256:" + com.google.common.hash.Hashing.sha256()
+                .hashString(path, java.nio.charset.StandardCharsets.UTF_8);
+        }
+        return "compiletime:" + path;
     }
 
     /**
@@ -717,10 +742,24 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
 
             // The ids are unique in the interpreter's id space: the inheritance group of the erased classes on Jass
             // (ProgramState.classKey), which the groups after the generics divide, and one space on Lua.
-            int finalMax = globalState.getMaxAllocatedId(objs.get(0).object.getImClass());
+            CompiletimeObjectInit first = objs.getFirst();
+            int finalMax = Math.max(globalState.getMaxReservedId(first.object.getImClass()),
+                objs.getLast().object.getObjectId());
+            // An expression may have been lowered before a later @compiletime function destroyed
+            // its object and reused the slot. Keep the numeric reference but allocate only the survivor.
+            for (CompiletimeObjectInit init : objs) {
+                if (init.object.isDestroyed()) {
+                    objectInits.add(assignObject(init, JassIm.ImCast(JassIm.ImIntVal(init.object.getObjectId()),
+                        TypesHelper.imInt(), init.object.getType().copy())));
+                }
+            }
+            objs.removeIf(init -> init.object.isDestroyed());
             @Nullable ClassManagementVars erasedGroup = entry.getKey() instanceof ClassManagementVars v ? v : null;
             if (erasedGroup == null) {
-                emitLuaObjectAllocs(objs, finalMax, objectInits);
+                emitLuaObjectAllocs(objs, finalMax, objectInits, first.object.getTrace());
+            } else if (objs.isEmpty()) {
+                objectInits.add(translator.jassAdvanceObjectIds(first.object.getTrace(),
+                    classesOfGroup(erasedGroup), finalMax));
             } else {
                 for (CompiletimeObjectInit init : objs) {
                     if (init.object.getObjectId() >= translator.jassArraySize()) {
@@ -740,7 +779,8 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
      * Lua has one allocator for every class; its intrinsic empties the free list along with each new maximum, so it
      * is called before the first object even when that one needs no gap.
      */
-    private void emitLuaObjectAllocs(List<CompiletimeObjectInit> objs, int finalMax, List<ImStmt> objectInits) {
+    private void emitLuaObjectAllocs(List<CompiletimeObjectInit> objs, int finalMax, List<ImStmt> objectInits,
+                                     Element trace) {
         int currentMax = 0;
         for (CompiletimeObjectInit init : objs) {
             int desiredId = init.object.getObjectId();
@@ -753,7 +793,7 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             currentMax = desiredId;
         }
         if (finalMax > currentMax) {
-            objectInits.add(JassIm.ImFunctionCall(objs.get(0).object.getTrace(), translator.luaResumeObjectIdsFunc(),
+            objectInits.add(JassIm.ImFunctionCall(trace, translator.luaResumeObjectIdsFunc(),
                 JassIm.ImTypeArguments(), JassIm.ImExprs(JassIm.ImIntVal(finalMax)), false, CallType.NORMAL));
         }
     }
@@ -770,8 +810,8 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
      * generics may put each into a group of its own; instantiations which share a group then write it more often
      * than needed.
      * <p>
-     * Each allocator ends at the highest id of the erased group, so the ids of the objects dropped or destroyed at
-     * compile time are not handed out again, as for a plain class, and neither are the ids another instantiation took:
+     * Each allocator ends at the highest reserved id of the erased group, so the ids of dropped objects and
+     * observed ids of destroyed objects are not handed out again, and neither are the ids another instantiation took:
      * a compile-time value may hold any of them. With a new-generic class in the erased group that holds for every
      * class the generics make of it, those without a replayed object and those only the run time allocates included,
      * which only the class elimination knows ({@link ImTranslator#jassAdvanceObjectIds}).
@@ -851,7 +891,11 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
 
     private ImStmt allocate(CompiletimeObjectInit init) {
         ImAlloc alloc = JassIm.ImAlloc(init.object.getTrace(), init.object.getType());
-        ImSet assign = JassIm.ImSet(init.object.getTrace(), JassIm.ImVarAccess(init.targetVar), alloc);
+        return assignObject(init, alloc);
+    }
+
+    private ImStmt assignObject(CompiletimeObjectInit init, ImExpr value) {
+        ImSet assign = JassIm.ImSet(init.object.getTrace(), JassIm.ImVarAccess(init.targetVar), value);
         imProg.getGlobalInits().put(init.targetVar, Collections.singletonList(assign));
         return assign;
     }
@@ -1225,6 +1269,12 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             } else if (!modifiedIndexes.contains(nextIndexes)) {
                 continue;
             } else if (isPersistableCompiletimeValue(entry.getValue())) {
+                if (!translator.isLuaTarget() && var.getType() instanceof ImArrayType
+                    && entry.getIntKey() >= translator.jassArraySize()) {
+                    throw new CompileError(var.getTrace(), "Cannot migrate array " + var.getName()
+                        + nextIndexes + " with JASS_MAX_ARRAY_SIZE = " + translator.jassArraySize()
+                        + ". The highest usable index is " + (translator.jassArraySize() - 1) + ".");
+                }
                 ImExprs indexExpressions = JassIm.ImExprs();
                 for (Integer index : nextIndexes) {
                     indexExpressions.add(JassIm.ImIntVal(index));

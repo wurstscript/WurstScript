@@ -1216,12 +1216,30 @@ public class ProgramState extends State implements AutoCloseable {
         return objectIdSpaces.computeIfAbsent(key, k -> new ObjectIdSpace());
     }
 
-    public int getMaxAllocatedId(ImClass clazz) {
-        return getIdSpace(classKey(clazz)).objectIdCounter;
+    /** Track ids as soon as they become integers: arithmetic and array keys lose the source object. */
+    public ILconstInt objectIdAsInt(ILconstObject object) {
+        ObjectIdSpace space = getIdSpace(classKey(object.getImClass()));
+        space.maxObservedId = Math.max(space.maxObservedId, object.getObjectId());
+        return ILconstInt.objectId(object);
+    }
+
+    /** Only a suffix of unobserved, explicitly destroyed scratch objects can be handed out again. */
+    public int getMaxReservedId(ImClass clazz) {
+        ObjectIdSpace space = getIdSpace(classKey(clazz));
+        int max = space.objectIdCounter;
+        while (max > space.maxObservedId) {
+            ILconstObject obj = space.indexToObject.get(max);
+            if (obj == null || !obj.isDestroyed()) {
+                break;
+            }
+            max--;
+        }
+        return max;
     }
 
     private static class ObjectIdSpace {
         private int objectIdCounter;
+        private int maxObservedId;
         private final Deque<Integer> freeObjectIds = new ArrayDeque<>();
         private final Int2ObjectOpenHashMap<ILconstObject> indexToObject = new Int2ObjectOpenHashMap<>();
     }
