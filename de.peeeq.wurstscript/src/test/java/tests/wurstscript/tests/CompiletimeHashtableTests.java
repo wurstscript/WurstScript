@@ -39,6 +39,16 @@ public class CompiletimeHashtableTests extends WurstScriptTest {
     }
 
     @Test
+    public void interpretingMainBeforeCompilationDoesNotSeedTheCompiletimeTable() {
+        // Run main on the untranslated IM too. Its writes belong to that interpreter alone.
+        test().executeProg().runCompiletimeFunctions(true).lines(program(
+            "init",
+            "    if not HaveSavedInteger(h, 1, 2)",
+            "        SaveInteger(h, 1, 2, 42)",
+            "        testSuccess()"));
+    }
+
+    @Test
     public void onlySurvivingObjectReferencesCauseAllocations() {
         test().testLua(true).luaOnly(false).executeProg().executeProgOnlyAfterTransforms()
             .runCompiletimeFunctions(true).lines(program(

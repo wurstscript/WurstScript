@@ -413,7 +413,7 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             LocalState localState = new LocalState();
             ILconst value = cte.evaluate(globalState, localState);
             for (ImCompiletimeExpr evaluated : globalState.takeEvaluatedCompiletimeExpressions()) {
-                ILconst result = evaluated.evaluationResult().get();
+                ILconst result = Objects.requireNonNull(globalState.getCompiletimeResult(evaluated));
                 if (!hasMaterializedValue(result)) {
                     continue;
                 }
