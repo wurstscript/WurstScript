@@ -73,6 +73,9 @@ public interface ModelManager {
      */
     void checkProject(WurstGui gui);
 
+    /** Load imported libraries without certifying the model under the editor's strict rules. */
+    void resolveImports(WurstGui gui);
+
     /**
      * refresh discovered dependency roots (e.g. _build/dependencies after grill install)
      */

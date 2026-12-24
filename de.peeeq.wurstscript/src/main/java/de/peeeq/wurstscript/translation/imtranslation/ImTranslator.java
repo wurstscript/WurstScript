@@ -560,6 +560,12 @@ public class ImTranslator implements SpecialisationLookup {
     private final Map<ImVar, VarsForTupleResult> varsForTupleVar = new Object2ObjectLinkedOpenHashMap<>();
 
     private final boolean isUnitTestMode;
+    // Keep the patch limit even if the optimiser removes the otherwise unread common.j constant.
+    private int jassArraySize = de.peeeq.wurstscript.utils.Constants.MAX_ARRAY_SIZE;
+
+    public int jassArraySize() {
+        return jassArraySize;
+    }
 
     private int compiletimeOrderCounter = 1;
     private final Map<TranslatedToImFunction, FunctionFlagCompiletime> compiletimeFlags = new HashMap<>();
@@ -746,7 +752,7 @@ public class ImTranslator implements SpecialisationLookup {
     }
 
     /** Fork the frontend's pristine result. Compile-time execution and lowering must never mutate that result. */
-    ImTranslator forkForLowering(RunArgs args) {
+    public ImTranslator forkForLowering(RunArgs args) {
         if (compiletimeStateFunction != null || luaMultipleResultsLowered || luaFieldDefaultsMaterialized
             || !stackTraceStorage.isEmpty() || classManagementVars != null || !closuresInTranslation.isEmpty()
             || !erasedGenericAllocations.isEmpty()) {
@@ -754,6 +760,7 @@ public class ImTranslator implements SpecialisationLookup {
         }
         ImProgramFork copy = new ImProgramFork();
         ImTranslator result = new ImTranslator(wurstProg, isUnitTestMode, args, compilationUnits, copy.copy(imProg));
+        result.jassArraySize = jassArraySize;
         copy.map(functionMap, result.functionMap);
         copy.map(varMap, result.varMap);
         copy.map(thisVarMap, result.thisVarMap);
@@ -1818,6 +1825,11 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
 
 
     public void addGlobalInitalizer(ImVar v, PackageOrGlobal packageOrGlobal, VarInitialization initialExpr) {
+        if (v.getTrace() instanceof GlobalVarDef def && def.getParent() instanceof JassGlobalBlock
+            && def.getName().equals("JASS_MAX_ARRAY_SIZE") && def.attrIsConstant()
+            && initialExpr instanceof ExprIntVal size && size.getValI() > 0) {
+            jassArraySize = size.getValI();
+        }
         if (initialExpr instanceof NoExpr) {
             // nothing to initialize
             return;

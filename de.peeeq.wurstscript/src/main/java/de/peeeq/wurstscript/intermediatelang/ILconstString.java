@@ -3,6 +3,8 @@ package de.peeeq.wurstscript.intermediatelang;
 import de.peeeq.wurstscript.types.WurstType;
 import de.peeeq.wurstscript.types.WurstTypeString;
 
+import org.eclipse.jdt.annotation.Nullable;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
@@ -22,8 +24,24 @@ public class ILconstString extends ILconstAbstract implements ILconstAddable {
     /** One char per byte, so all chars are < 256. */
     private final String val;
 
+    private final @Nullable ILconstInt objectId;
+
     private ILconstString(String byteView) {
+        this(byteView, null);
+    }
+
+    private ILconstString(String byteView, @Nullable ILconstInt objectId) {
         this.val = byteView;
+        this.objectId = objectId;
+    }
+
+    /** Gamecache keys on pre-1.24 are I2S of class IDs. Only the direct conversion carries identity. */
+    public static ILconstString fromInt(ILconstInt value) {
+        return new ILconstString(Integer.toString(value.getVal()), value.getReferencedObject() == null ? null : value);
+    }
+
+    public @Nullable ILconstInt objectId() {
+        return objectId;
     }
 
     /** Encodes text, which Wurst source and the host both give as UTF-8. */

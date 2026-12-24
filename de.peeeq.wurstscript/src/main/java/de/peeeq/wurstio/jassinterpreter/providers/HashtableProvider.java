@@ -21,34 +21,39 @@ public class HashtableProvider extends Provider {
     }
 
     public static class WurstHashtable {
-        private final Map<Integer, Map<Integer, Map<Class<?>, Object>>> data = new LinkedHashMap<>();
+        private final Map<Integer, Map<Integer, Map<Class<?>, Entry>>> data = new LinkedHashMap<>();
         /** The type of the native each handle was saved with, under the same keys. */
         private final Map<Integer, Map<Integer, String>> handleTypes = new LinkedHashMap<>();
         /** Set by FlushParentHashtable, which destroys the hashtable: nothing saved afterwards stays. */
         private boolean destroyed;
 
         public void save(int parentKey, int childKey, Object value) {
+            save(ILconstInt.create(parentKey), ILconstInt.create(childKey), value);
+        }
+
+        private void save(ILconstInt parentKey, ILconstInt childKey, Object value) {
             if (destroyed) {
                 return;
             }
-            data.computeIfAbsent(parentKey, k -> new LinkedHashMap<>(8))
-                .computeIfAbsent(childKey, k -> new LinkedHashMap<>(2))
-                .put(value.getClass(), value);
+            data.computeIfAbsent(parentKey.getVal(), k -> new LinkedHashMap<>(8))
+                .computeIfAbsent(childKey.getVal(), k -> new LinkedHashMap<>(2))
+                .put(value.getClass(), new Entry(parentKey, childKey, value));
         }
 
         @SuppressWarnings("unchecked")
         public <T> T get(int parentKey, int childKey, Class<T> clazz) {
-            Map<Integer, Map<Class<?>, Object>> parent = data.get(parentKey);
+            Map<Integer, Map<Class<?>, Entry>> parent = data.get(parentKey);
             if (parent == null) return null;
-            Map<Class<?>, Object> child = parent.get(childKey);
+            Map<Class<?>, Entry> child = parent.get(childKey);
             if (child == null) return null;
-            return (T) child.get(clazz);
+            Entry entry = child.get(clazz);
+            return entry == null ? null : (T) entry.value();
         }
 
         public boolean has(int parentKey, int childKey, Class<?> clazz) {
-            Map<Integer, Map<Class<?>, Object>> parent = data.get(parentKey);
+            Map<Integer, Map<Class<?>, Entry>> parent = data.get(parentKey);
             if (parent == null) return false;
-            Map<Class<?>, Object> child = parent.get(childKey);
+            Map<Class<?>, Entry> child = parent.get(childKey);
             return child != null && child.containsKey(clazz);
         }
 
@@ -70,9 +75,9 @@ public class HashtableProvider extends Provider {
                     types.remove(childKey);
                 }
             }
-            Map<Integer, Map<Class<?>, Object>> parent = data.get(parentKey);
+            Map<Integer, Map<Class<?>, Entry>> parent = data.get(parentKey);
             if (parent != null) {
-                Map<Class<?>, Object> child = parent.get(childKey);
+                Map<Class<?>, Entry> child = parent.get(childKey);
                 if (child != null) {
                     child.remove(clazz);
                     if (child.isEmpty()) {
@@ -101,22 +106,15 @@ public class HashtableProvider extends Provider {
             handleTypes.remove(parentKey);
         }
 
-        public static class Entry {
-            public final int parentKey;
-            public final int childKey;
-            public final Object value;
-            public Entry(int p, int c, Object v) { this.parentKey = p; this.childKey = c; this.value = v; }
-        }
+        // Keep the original key constants on each typed slot. Numeric lookup still uses just
+        // their values. Replacing or removing the slot retires its references as well.
+        public record Entry(ILconstInt parentKey, ILconstInt childKey, Object value) {}
 
         public List<Entry> entries() {
             List<Entry> result = new ArrayList<>();
-            for (Map.Entry<Integer, Map<Integer, Map<Class<?>, Object>>> pe : data.entrySet()) {
-                int p = pe.getKey();
-                for (Map.Entry<Integer, Map<Class<?>, Object>> ce : pe.getValue().entrySet()) {
-                    int c = ce.getKey();
-                    for (Object v : ce.getValue().values()) {
-                        result.add(new Entry(p, c, v));
-                    }
+            for (var parent : data.values()) {
+                for (var child : parent.values()) {
+                    result.addAll(child.values());
                 }
             }
             return result;
@@ -143,7 +141,7 @@ public class HashtableProvider extends Provider {
             return;
         }
         WurstHashtable table = (WurstHashtable) ht.getObj();
-        table.save(key1.getVal(), key2.getVal(), value);
+        table.save(key1, key2, value);
         if (value instanceof IlConstHandle) {
             table.saveHandleType(key1.getVal(), key2.getVal(), LuaHashtable.handleTypeOf(nativeName));
         }
@@ -173,7 +171,7 @@ public class HashtableProvider extends Provider {
         }
         RemoveSavedString(ht, key1, key2);
         WurstHashtable table = (WurstHashtable) ht.getObj();
-        table.save(key1.getVal(), key2.getVal(), value);
+        table.save(key1, key2, value);
     }
 
     /** Measured on the 3.0.0 client: a missing string loads as null, not as "". */

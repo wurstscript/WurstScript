@@ -8,6 +8,8 @@ import de.peeeq.wurstio.intermediateLang.interpreter.CompiletimeNatives;
 import de.peeeq.wurstio.intermediateLang.interpreter.ProgramStateIO;
 import de.peeeq.wurstio.jassinterpreter.InterpreterException;
 import de.peeeq.wurstio.jassinterpreter.ReflectionNativeProvider;
+import de.peeeq.wurstio.jassinterpreter.mocks.TimerMock;
+import de.peeeq.wurstio.jassinterpreter.providers.GamecacheProvider;
 import de.peeeq.wurstio.jassinterpreter.providers.HashtableProvider;
 import de.peeeq.wurstio.mpq.MpqEditor;
 import de.peeeq.wurstscript.WLogger;
@@ -528,8 +530,12 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                         for (Integer i : indexes) {
                             indexesT.add(JassIm.ImIntVal(i));
                         }
-                        ImExpr value2 = constantToExpr(trace, attrValue, null,
-                            path + "." + LuaHotReload.variableId(var) + indexes);
+                        // The owner is already allocated at its original id. Its own saved id
+                        // needs no extra reference to the global or runtime cast.
+                        ImExpr value2 = attrValue instanceof ILconstInt id && id.getReferencedObject() == obj
+                            ? JassIm.ImIntVal(id.getVal())
+                            : constantToExpr(attrValue instanceof IlConstHandle ? var.getTrace() : trace, attrValue, null,
+                                path + "." + LuaHotReload.variableId(var) + indexes);
                         if(translator.isLuaTarget() && value2.toString().equals("0")) {
                             ImType varType = var.getType();
                             if(varType instanceof ImArrayLikeType) {
@@ -557,19 +563,22 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             ImExpr init;
 
             Object obj = a.getObj();
-            if (obj instanceof HashtableProvider.WurstHashtable map) {
-                ImType type = TypesHelper.imHashTable();
+            if (obj instanceof HashtableProvider.WurstHashtable || obj instanceof GamecacheProvider.Cache) {
+                ImType type = obj instanceof GamecacheProvider.Cache
+                    ? JassIm.ImSimpleType("gamecache") : TypesHelper.imHashTable();
                 ImVar res = JassIm.ImVar(trace, type, type + "_compiletime", false);
                 imProg.getGlobals().add(res);
                 globalState.setValUntracked(res, a);
                 String path = globalIdentity(res);
 
-                init = constantToExprHashtable(trace, res, path, map);
+                init = obj instanceof GamecacheProvider.Cache cache
+                    ? constantToExprGameCache(trace, res, path, cache)
+                    : constantToExprHashtable(trace, res, path, (HashtableProvider.WurstHashtable) obj);
                 addCompiletimeStateInitAlloc(trace, res, init);
 
                 return res;
             } else {
-                throw new RuntimeException("Handle value " + obj + " (" + obj.getClass() + ") can not be persistet at compiletime");
+                throw new InterpreterException(trace, "Cannot persist a compile-time handle of type " + obj.getClass().getSimpleName() + " at " + pendingPath);
             }
         }
     };
@@ -624,6 +633,13 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
         if (value instanceof ILconstBool iLconstBool) {
             return JassIm.ImBoolVal(iLconstBool.getVal());
         } else if (value instanceof ILconstInt iLconstInt) {
+            // Old generic storage erases object references to ints. Only a direct cast carries
+            // the allocator identity. Arithmetic results and ordinary ints remain literals.
+            ILconstObject object = iLconstInt.getReferencedObject();
+            if (object != null && !object.isDestroyed()) {
+                ImExpr ref = constantToExpr(trace, object, object.getType(), path);
+                return JassIm.ImCast(ref, object.getType(), TypesHelper.imInt());
+            }
             return JassIm.ImIntVal(iLconstInt.getVal());
         } else if (value instanceof ILconstReal iLconstReal) {
             return JassIm.ImRealVal(realLiteral(trace, iLconstReal.getVal()));
@@ -648,6 +664,10 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                     )
             );
         } else if (value instanceof IlConstHandle h) {
+            if (h.getObj() instanceof TimerMock) {
+                throw new CompileError(trace, "Cannot persist a timer at compile time. Create it at runtime or "
+                    + "remove its entry from compile-time storage before migration.");
+            }
             pendingPath = materializationPaths.getOrDefault(h, path);
             ImVar hVar = globalForHandle.getFor(h);
             translator.recordCompiletimeReferenceOwner(path, hVar);
@@ -693,6 +713,13 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             if (erasedGroup == null) {
                 emitLuaObjectAllocs(objs, finalMax, objectInits);
             } else {
+                for (CompiletimeObjectInit init : objs) {
+                    if (init.object.getObjectId() >= translator.jassArraySize()) {
+                        throw new CompileError(init.object.getTrace(), "Cannot migrate object id "
+                            + init.object.getObjectId() + " with JASS_MAX_ARRAY_SIZE = " + translator.jassArraySize()
+                            + ". The highest usable index is " + (translator.jassArraySize() - 1) + ".");
+                    }
+                }
                 emitJassObjectAllocs(objs, finalMax, erasedGroup, objectInits);
             }
         }
@@ -1317,9 +1344,46 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
         }
         if (value instanceof IlConstHandle ilConstHandle) {
             Object obj = ilConstHandle.getObj();
-            return obj instanceof HashtableProvider.WurstHashtable;
+            return obj instanceof HashtableProvider.WurstHashtable || obj instanceof GamecacheProvider.Cache;
         }
         return false;
+    }
+
+    private ImExpr gameCacheKey(Element trace, ILconstString key, String path) {
+        ILconstInt id = key.objectId();
+        if (id == null) {
+            return JassIm.ImStringVal(literalText(key, trace));
+        }
+        ImExpr ref = constantToExpr(trace, id, TypesHelper.imInt(), path);
+        return JassIm.ImFunctionCall(trace, findNative("I2S", trace.attrErrorPos()), JassIm.ImTypeArguments(),
+            JassIm.ImExprs(ref), false, CallType.NORMAL);
+    }
+
+    /** The pre-1.24 library implements tables on gamecache. Replay only the final typed slots. */
+    private ImExpr constantToExprGameCache(Element trace, ImVar global, String path, GamecacheProvider.Cache cache) {
+        WPos pos = trace.attrErrorPos();
+        delayedActions.add(() -> {
+            for (var entry : cache.entries()) {
+                String nativeName = switch (entry.value()) {
+                    case ILconstInt ignored -> "StoreInteger";
+                    case ILconstReal ignored -> "StoreReal";
+                    case ILconstBool ignored -> "StoreBoolean";
+                    case ILconstString ignored -> "StoreString";
+                    default -> throw new CompileError(pos, "Cannot migrate gamecache entry of type "
+                        + entry.value().getClass().getSimpleName());
+                };
+                String mission = literalText(entry.mission(), trace);
+                String key = literalText(entry.key(), trace);
+                String slot = path + "/" + nativeName + "/" + mission.length() + ":" + mission + "/" + key;
+                ImExpr value = constantToExpr(trace, entry.value(), null, slot);
+                addCompiletimeStateInit(JassIm.ImFunctionCall(trace, findNative(nativeName, pos),
+                    JassIm.ImTypeArguments(), JassIm.ImExprs(JassIm.ImVarAccess(global),
+                        gameCacheKey(trace, entry.mission(), slot + "/mission"),
+                        gameCacheKey(trace, entry.key(), slot + "/key"), value), false, CallType.NORMAL));
+            }
+        });
+        return JassIm.ImFunctionCall(trace, findNative("InitGameCache", pos), JassIm.ImTypeArguments(),
+            JassIm.ImExprs(JassIm.ImStringVal(literalText(cache.name(), trace))), false, CallType.NORMAL);
     }
 
     private final Map<String, ImFunction> nativeCache = new HashMap<>();
@@ -1339,26 +1403,22 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             List<HashtableProvider.WurstHashtable.Entry> entries = map.entries();
             List<ImStmt> batch = new ArrayList<>(entries.size());
             for (HashtableProvider.WurstHashtable.Entry entry : entries) {
-                int parentKey = entry.parentKey;
-                int childKey = entry.childKey;
-                Object v = entry.value;
+                String slot = path + "[" + entry.parentKey().getVal() + "," + entry.childKey().getVal() + "]";
+                Object v = entry.value();
+                if (v instanceof ILconstNull) continue;
+                // Each value type has its own slot even for the same pair of numbers.
+                String keyPath = slot + "/" + v.getClass().getSimpleName();
+                ImExpr parent = constantToExpr(trace, entry.parentKey(), TypesHelper.imInt(), keyPath + "/parent");
+                ImExpr child = constantToExpr(trace, entry.childKey(), TypesHelper.imInt(), keyPath + "/child");
                 if (v instanceof ILconstInt iv) {
                     if (saveInteger == null) {
                         saveInteger = findNative("SaveInteger", errorPos);
                     }
-                    // HashMap erases class values to integer ids. Only a surviving entry can keep the
-                    // object alive, and the number alone cannot identify its Jass allocator.
-                    ILconstObject object = iv.getReferencedObject();
-                    ImExpr saved = JassIm.ImIntVal(iv.getVal());
-                    if (object != null && !object.isDestroyed()) {
-                        ImExpr ref = constantToExpr(trace, object, object.getType(),
-                            path + "[" + parentKey + "," + childKey + "]");
-                        saved = JassIm.ImCast(ref, object.getType(), TypesHelper.imInt());
-                    }
+                    ImExpr saved = constantToExpr(trace, iv, TypesHelper.imInt(), slot);
                     batch.add(JassIm.ImFunctionCall(trace, saveInteger, JassIm.ImTypeArguments(), JassIm.ImExprs(
                             JassIm.ImVarAccess(htVar),
-                            JassIm.ImIntVal(parentKey),
-                            JassIm.ImIntVal(childKey),
+                            parent,
+                            child,
                             saved
                     ), false, CallType.NORMAL));
                 } else if (v instanceof ILconstReal iv) {
@@ -1367,8 +1427,8 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                     }
                     batch.add(JassIm.ImFunctionCall(trace, saveReal, JassIm.ImTypeArguments(), JassIm.ImExprs(
                             JassIm.ImVarAccess(htVar),
-                            JassIm.ImIntVal(parentKey),
-                            JassIm.ImIntVal(childKey),
+                            parent,
+                            child,
                             JassIm.ImRealVal(realLiteral(trace, iv.getVal()))
                     ), false, CallType.NORMAL));
                 } else if (v instanceof ILconstString iv) {
@@ -1377,8 +1437,8 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                     }
                     batch.add(JassIm.ImFunctionCall(trace, saveStr, JassIm.ImTypeArguments(), JassIm.ImExprs(
                             JassIm.ImVarAccess(htVar),
-                            JassIm.ImIntVal(parentKey),
-                            JassIm.ImIntVal(childKey),
+                            parent,
+                            child,
                             JassIm.ImStringVal(literalText(iv, trace))
                     ), false, CallType.NORMAL));
                 } else if (v instanceof ILconstBool iv) {
@@ -1387,12 +1447,10 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                     }
                     batch.add(JassIm.ImFunctionCall(trace, saveBoolean, JassIm.ImTypeArguments(), JassIm.ImExprs(
                         JassIm.ImVarAccess(htVar),
-                        JassIm.ImIntVal(parentKey),
-                        JassIm.ImIntVal(childKey),
+                        parent,
+                        child,
                         JassIm.ImBoolVal(iv.getVal())
                     ), false, CallType.NORMAL));
-                } else if (v instanceof ILconstNull) {
-                    // treat null like no entry
                 } else {
                     throw new CompileError(errorPos, "Unsupported value stored in HashMap: " + v + " // " + v.getClass().getSimpleName());
                 }

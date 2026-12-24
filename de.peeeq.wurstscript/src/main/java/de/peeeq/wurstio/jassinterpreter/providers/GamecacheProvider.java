@@ -1,52 +1,50 @@
 package de.peeeq.wurstio.jassinterpreter.providers;
 
-import com.google.common.collect.ArrayListMultimap;
 import de.peeeq.wurstio.jassinterpreter.Implements;
 import de.peeeq.wurstscript.intermediatelang.*;
 import de.peeeq.wurstscript.intermediatelang.interpreter.AbstractInterpreter;
 
-import java.util.Objects;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class GamecacheProvider extends Provider {
     public GamecacheProvider(AbstractInterpreter interpreter) {
         super(interpreter);
     }
 
-    static class KeyPair {
-        String missionKey;
-        String key;
+    public record Entry(ILconstString mission, ILconstString key, ILconst value) {}
 
-        KeyPair(String missionKey, String key) {
-            this.missionKey = missionKey;
-            this.key = key;
+    private record Slot(String mission, String key, Class<?> type) {}
+
+    public static final class Cache {
+        private final ILconstString name;
+        private final Map<Slot, Entry> data = new LinkedHashMap<>();
+
+        private Cache(ILconstString name) {
+            this.name = name;
         }
 
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            KeyPair keyPair = (KeyPair) o;
-            return Objects.equals(missionKey, keyPair.missionKey) &&
-                    Objects.equals(key, keyPair.key);
+        public ILconstString name() {
+            return name;
         }
 
-        @Override
-        public int hashCode() {
-            return Objects.hash(missionKey, key);
+        public Collection<Entry> entries() {
+            return data.values();
         }
     }
 
+    private static Cache cache(IlConstHandle ht) {
+        return (Cache) ht.getObj();
+    }
+
     public IlConstHandle InitGameCache(ILconstString name) {
-        return new IlConstHandle(name.getVal(), ArrayListMultimap.create());
+        return new IlConstHandle(name.getVal(), new Cache(name));
     }
 
     @Implements(funcNames = {"StoreInteger", "StoreReal", "StoreBoolean", "StoreUnit", "StoreString" })
     public void Store(IlConstHandle ht, ILconstString key1, ILconstString key2, ILconst value) {
-        @SuppressWarnings("unchecked")
-        ArrayListMultimap<KeyPair, Object> map = (ArrayListMultimap<KeyPair, Object>) ht.getObj();
-        KeyPair keyPair = new KeyPair(key1.getVal(), key2.getVal());
-        deleteIfPresent(map, keyPair, value.getClass());
-        map.put(keyPair, value);
+        cache(ht).data.put(new Slot(key1.getVal(), key2.getVal(), value.getClass()), new Entry(key1, key2, value));
     }
 
     @Implements(funcNames = {"SyncStoredInteger", "SyncStoredReal", "SyncStoredBoolean", "SyncStoredUnit", "SyncStoredString" })
@@ -75,15 +73,11 @@ public class GamecacheProvider extends Provider {
     }
 
     public void FlushGameCache(IlConstHandle ht) {
-        @SuppressWarnings("unchecked")
-        ArrayListMultimap<KeyPair, Object> map = (ArrayListMultimap<KeyPair, Object>) ht.getObj();
-        map.clear();
+        cache(ht).data.clear();
     }
 
     public void FlushStoredMission(IlConstHandle ht, ILconstString missionKey) {
-        @SuppressWarnings("unchecked")
-        ArrayListMultimap<KeyPair, Object> map = (ArrayListMultimap<KeyPair, Object>) ht.getObj();
-        map.entries().removeIf(entry -> entry.getKey().missionKey.equalsIgnoreCase(missionKey.getVal()));
+        cache(ht).data.keySet().removeIf(slot -> slot.mission().equalsIgnoreCase(missionKey.getVal()));
     }
 
     public void FlushStoredInteger(IlConstHandle ht, ILconstString key1, ILconstString key2) {
@@ -107,7 +101,7 @@ public class GamecacheProvider extends Provider {
     }
 
     public ILconstBool HaveStoredString(IlConstHandle ht, ILconstString key1, ILconstString key2) {
-        return ILconstBool.instance(haveSaved(ht, key1, key2, ILconstInt.class));
+        return ILconstBool.instance(haveSaved(ht, key1, key2, ILconstString.class));
     }
 
     public ILconstBool HaveStoredInteger(IlConstHandle ht, ILconstString key1, ILconstString key2) {
@@ -127,59 +121,15 @@ public class GamecacheProvider extends Provider {
     }
 
     private <T> T load(IlConstHandle ht, ILconstString key1, ILconstString key2, Class<T> clazz) {
-        @SuppressWarnings("unchecked")
-        ArrayListMultimap<KeyPair, Object> map = (ArrayListMultimap<KeyPair, Object>) ht.getObj();
-        KeyPair keyPair = new KeyPair(key1.getVal(), key2.getVal());
-        if (hasValueOfType(map, keyPair, clazz)) {
-            return getValueOfType(map, keyPair, clazz);
-        }
-        return null;
+        Entry entry = cache(ht).data.get(new Slot(key1.getVal(), key2.getVal(), clazz));
+        return entry == null ? null : clazz.cast(entry.value());
     }
 
-    private <T> void removeSaved(IlConstHandle ht, ILconstString key1, ILconstString key2, T type) {
-        @SuppressWarnings("unchecked")
-        ArrayListMultimap<KeyPair, Object> map = (ArrayListMultimap<KeyPair, Object>) ht.getObj();
-        KeyPair keyPair = new KeyPair(key1.getVal(), key2.getVal());
-        deleteIfPresent(map, keyPair, type);
+    private void removeSaved(IlConstHandle ht, ILconstString key1, ILconstString key2, Class<?> type) {
+        cache(ht).data.remove(new Slot(key1.getVal(), key2.getVal(), type));
     }
 
-    private <T> boolean haveSaved(IlConstHandle ht, ILconstString key1, ILconstString key2, Class<T> clazz) {
-        @SuppressWarnings("unchecked")
-        ArrayListMultimap<KeyPair, Object> map = (ArrayListMultimap<KeyPair, Object>) ht.getObj();
-        KeyPair keyPair = new KeyPair(key1.getVal(), key2.getVal());
-        return hasValueOfType(map, keyPair, clazz);
-    }
-
-    private static <T> T getValueOfType(ArrayListMultimap<KeyPair, Object> map, KeyPair key, Class<T> clazz) {
-        for (Object o : map.get(key)) {
-            if (o.getClass() == clazz) {
-                return (T) o;
-            }
-        }
-        return null;
-    }
-
-    private static <T> boolean hasValueOfType(ArrayListMultimap<KeyPair, Object> map, KeyPair key, Class<T> type) {
-        for (Object o : map.get(key)) {
-            if (o.getClass() == type) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static <T> void deleteIfPresent(ArrayListMultimap<KeyPair, Object> map, KeyPair key, T type) {
-        Object toRemove = null;
-        for (Object o : map.get(key)) {
-            if (o.getClass() == type) {
-                toRemove = o;
-                break;
-            }
-        }
-        if (toRemove != null) {
-            if (!map.remove(key, toRemove)) {
-                throw new Error("object was found but not deleted");
-            }
-        }
+    private boolean haveSaved(IlConstHandle ht, ILconstString key1, ILconstString key2, Class<?> type) {
+        return cache(ht).data.containsKey(new Slot(key1.getVal(), key2.getVal(), type));
     }
 }

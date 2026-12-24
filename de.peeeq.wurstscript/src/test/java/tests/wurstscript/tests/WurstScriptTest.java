@@ -31,7 +31,6 @@ import de.peeeq.wurstscript.translation.lua.translation.LuaHotReload;
 import de.peeeq.wurstscript.translation.lua.translation.LuaTranslator;
 import de.peeeq.wurstscript.translation.imtranslation.ImTranslator;
 import de.peeeq.wurstscript.translation.imtranslation.IncrementalImTranslation;
-import de.peeeq.wurstscript.translation.imtranslation.RecycleCodeGeneratorQueue;
 import de.peeeq.wurstscript.translation.imtranslation.SpecialisationLookup;
 import de.peeeq.wurstscript.utils.Utils;
 import de.peeeq.wurstscript.validation.GlobalCaches;
@@ -336,7 +335,6 @@ public class WurstScriptTest {
             writeImDumps = imDump || IM_DUMPS_FOR_ALL_TESTS;
             pjassPending.clear();
             RunArgs runArgs = new RunArgs();
-            RecycleCodeGeneratorQueue.setTestMode = true;
             if (withStdLib) {
                 runArgs = runArgs.with("-lib", StdLib.getLib());
             }
@@ -426,8 +424,6 @@ public class WurstScriptTest {
             } else if (executeProg && (ALL_BACKENDS_ON || runLuaAsAllBackends)) {
                 runLuaForAllBackends(gui, model, compiler, runArgs);
             }
-
-            RecycleCodeGeneratorQueue.setTestMode = false;
 
             return new CompilationResult(model, gui);
         }

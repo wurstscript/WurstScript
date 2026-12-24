@@ -11,7 +11,6 @@ import de.peeeq.wurstscript.jassAst.JassProg;
 import de.peeeq.wurstscript.jassinterpreter.TestFailException;
 import de.peeeq.wurstscript.jassinterpreter.TestSuccessException;
 import de.peeeq.wurstscript.luaAst.LuaCompilationUnit;
-import de.peeeq.wurstscript.translation.imtranslation.RecycleCodeGeneratorQueue;
 import de.peeeq.wurstscript.translation.lua.translation.LuaTranslator;
 import org.testng.SkipException;
 import org.testng.annotations.AfterClass;
@@ -1075,35 +1074,30 @@ public class GenericSpecialisationMatrixTests extends WurstScriptTest {
     /** Runs one program on both targets; package-visible so that a reduced repro can go through the same driver. */
     Outcome runSource(String name, String source, boolean optimised) throws IOException, InterruptedException {
         RunArgs args = optimised ? new RunArgs().with("-inline", "-localOptimizations") : new RunArgs();
-        RecycleCodeGeneratorQueue.setTestMode = true;
-        try {
-            // Each target gets its own compilation, so that an error on one does not reach the other.
-            Compilation forJass = checked(source, args);
-            if (forJass.error != null) {
-                return keep(name, source, null, new Outcome(Kind.FAIL,
-                    "the program does not type-check, which no rule predicts: " + forJass.error));
-            }
-            String jass = jass(forJass);
-            String[] lua;
-            try {
-                lua = lua(checked(source, args.with("-lua")));
-            } catch (SkipException noLua) {
-                // A host without a Lua interpreter skips the Lua run, not a failure of the oracle.
-                if (jass != null) {
-                    return keep(name, source, null, new Outcome(Kind.FAIL,
-                        "Jass (the oracle) " + jass + "; Lua not run: " + noLua.getMessage()));
-                }
-                throw noLua;
-            }
-            if (jass == null && lua[0] == null) {
-                return new Outcome(Kind.PASS, "");
-            }
-            String detail = jass == null ? "Lua " + lua[0]
-                : "Jass (the oracle) " + jass + "; Lua " + (lua[0] == null ? "passes" : lua[0]);
-            return keep(name, source, lua[1], new Outcome(Kind.FAIL, detail));
-        } finally {
-            RecycleCodeGeneratorQueue.setTestMode = false;
+        // Each target gets its own compilation, so that an error on one does not reach the other.
+        Compilation forJass = checked(source, args);
+        if (forJass.error != null) {
+            return keep(name, source, null, new Outcome(Kind.FAIL,
+                "the program does not type-check, which no rule predicts: " + forJass.error));
         }
+        String jass = jass(forJass);
+        String[] lua;
+        try {
+            lua = lua(checked(source, args.with("-lua")));
+        } catch (SkipException noLua) {
+            // A host without a Lua interpreter skips the Lua run, not a failure of the oracle.
+            if (jass != null) {
+                return keep(name, source, null, new Outcome(Kind.FAIL,
+                    "Jass (the oracle) " + jass + "; Lua not run: " + noLua.getMessage()));
+            }
+            throw noLua;
+        }
+        if (jass == null && lua[0] == null) {
+            return new Outcome(Kind.PASS, "");
+        }
+        String detail = jass == null ? "Lua " + lua[0]
+            : "Jass (the oracle) " + jass + "; Lua " + (lua[0] == null ? "passes" : lua[0]);
+        return keep(name, source, lua[1], new Outcome(Kind.FAIL, detail));
     }
 
     /** A program parsed and checked, or the first error which stopped that. */

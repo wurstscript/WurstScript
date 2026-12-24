@@ -3,11 +3,6 @@ package de.peeeq.wurstscript.translation.imtranslation;
 import de.peeeq.wurstscript.WurstOperator;
 import de.peeeq.wurstscript.ast.Element;
 import de.peeeq.wurstscript.jassIm.*;
-import de.peeeq.wurstscript.utils.Constants;
-
-import javax.annotation.Nullable;
-import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * Manages object ids, one allocator for each group of classes joined by inheritance
@@ -17,11 +12,6 @@ import java.util.function.Supplier;
  */
 public class RecycleCodeGeneratorQueue implements RecycleCodeGenerator {
 
-    public static boolean setTestMode = false;
-
-
-    private @Nullable Supplier<ImExpr> maxSizeElementFn = null;
-
     @Override
     public void createAllocFunc(ImTranslator translator, ImProg prog, ImClass c, int typeId) {
         ImFunction f = translator.allocFunc.getFor(c);
@@ -29,18 +19,6 @@ public class RecycleCodeGeneratorQueue implements RecycleCodeGenerator {
         ImVars locals = f.getLocals();
         ImStmts body = f.getBody();
         Element tr = c.getTrace();
-
-        if (maxSizeElementFn == null) {
-            Optional<ImVar> maxSizeVar = Optional.empty();
-            for (ImVar var : prog.getGlobals()) {
-                if (!setTestMode && var.getName().equals("JASS_MAX_ARRAY_SIZE")) {
-                    maxSizeVar = Optional.of(var);
-                    break;
-                }
-            }
-            maxSizeVar.ifPresentOrElse(imVar -> this.maxSizeElementFn = (() -> JassIm.ImVarAccess(imVar)),
-                () -> this.maxSizeElementFn = () -> JassIm.ImIntVal(Constants.MAX_ARRAY_SIZE));
-        }
 
         ImVar thisVar = JassIm.ImVar(tr, translator.selfType(c), "this", false); // TODO change type
         locals.add(thisVar);
@@ -55,9 +33,9 @@ public class RecycleCodeGeneratorQueue implements RecycleCodeGenerator {
                 thenBlock, elseBlock));
         ImStmts ifEnoughMemory = JassIm.ImStmts();
         ImStmts ifNotEnoughMemory = JassIm.ImStmts();
-        //     if maxIndex < JASS_MAX_ARRAY_SIZE
+        // Index zero is null, so the last valid new id is JASS_MAX_ARRAY_SIZE - 1.
         thenBlock.add(JassIm.ImIf(tr,
-                JassIm.ImOperatorCall(WurstOperator.LESS, JassIm.ImExprs(JassIm.ImVarAccess(mVars.maxIndex), maxSizeElementFn.get())),
+                JassIm.ImOperatorCall(WurstOperator.LESS, JassIm.ImExprs(JassIm.ImVarAccess(mVars.maxIndex), JassIm.ImIntVal(translator.jassArraySize() - 1))),
                 ifEnoughMemory, ifNotEnoughMemory));
         //         maxIndex = maxIndex + 1
         ifEnoughMemory.add(JassIm.ImSet(tr, JassIm.ImVarAccess(mVars.maxIndex), JassIm.ImOperatorCall(WurstOperator.PLUS, JassIm.ImExprs(JassIm.ImVarAccess(mVars.maxIndex), JassIm.ImIntVal(1)))));

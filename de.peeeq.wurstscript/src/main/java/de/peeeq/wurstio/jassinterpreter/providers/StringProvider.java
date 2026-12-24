@@ -23,7 +23,7 @@ public class StringProvider extends Provider {
     }
 
     public ILconstString I2S(ILconstInt i) {
-        return ILconstString.fromText("" + i.getVal());
+        return ILconstString.fromInt(i);
     }
 
     /** Measured on the 3.0.0 client, as C's strtol: leading
