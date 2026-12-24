@@ -19,7 +19,6 @@ import org.eclipse.jdt.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 public class EvaluateExpr {
@@ -340,18 +339,12 @@ public class EvaluateExpr {
     }
 
     public static ILconst eval(ImCompiletimeExpr expr, ProgramState globalState, LocalState localState) {
-        // make sure that compiletime expression is only evaluated once
-        ILconst res = expr.evaluationResult().get();
+        ILconst res = globalState.getCompiletimeResult(expr);
         if (res == null) {
             res = expr.getExpr().evaluate(globalState, localState);
-            expr.evaluationResult().set(res);
-            globalState.noteCompiletimeExpressionEvaluated(expr);
+            globalState.noteCompiletimeExpressionEvaluated(expr, res);
         }
         return res;
-    }
-
-    public static AtomicReference<ILconst> compiletimeEvaluationResult(ImCompiletimeExpr imCompiletimeExpr) {
-        return new AtomicReference<>();
     }
 
     public static ILaddress evaluateLvalue(ImVarAccess va, ProgramState globalState, LocalState localState) {
@@ -522,7 +515,7 @@ public class EvaluateExpr {
         if (TypesHelper.isIntType(targetType)) {
             if (res instanceof ILconstObject iLconstObject) {
                 globalState.noteObjectIdsRead();
-                return ILconstInt.create(iLconstObject.getObjectId());
+                return ILconstInt.objectId(iLconstObject);
             }
             if (res instanceof IlConstHandle ilConstHandle) {
                 globalState.noteObjectIdsRead();

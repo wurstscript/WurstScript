@@ -41,10 +41,17 @@ public class ProgramState extends State implements AutoCloseable {
     private boolean typeIdsRead;
     /** Compile-time integers may retain object/handle identities which a live allocator cannot reproduce. */
     private boolean objectIdsRead;
+    // The same IM can run in multiple interpreters. A cached object or hashtable belongs to this heap.
+    private final Map<ImCompiletimeExpr, ILconst> compiletimeResults = new IdentityHashMap<>();
     private final List<ImCompiletimeExpr> evaluatedCompiletimeExpressions = new ArrayList<>();
 
+    public @Nullable ILconst getCompiletimeResult(ImCompiletimeExpr expression) {
+        return compiletimeResults.get(expression);
+    }
+
     /** Preserve dependency completion order before the runner materializes an outer expression's result. */
-    public void noteCompiletimeExpressionEvaluated(ImCompiletimeExpr expression) {
+    void noteCompiletimeExpressionEvaluated(ImCompiletimeExpr expression, ILconst value) {
+        compiletimeResults.put(expression, value);
         evaluatedCompiletimeExpressions.add(expression);
     }
 

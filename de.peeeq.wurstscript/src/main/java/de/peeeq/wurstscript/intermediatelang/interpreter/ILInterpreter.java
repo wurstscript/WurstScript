@@ -545,7 +545,7 @@ public class ILInterpreter implements AbstractInterpreter, AutoCloseable {
             return value;
         }
         if (value instanceof ILconstObject obj) {
-            return ILconstInt.create(obj.getObjectId());
+            return ILconstInt.objectId(obj);
         }
         if (value instanceof ILconstNull) {
             return ILconstInt.create(0);
