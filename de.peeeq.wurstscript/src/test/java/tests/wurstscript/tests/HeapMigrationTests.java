@@ -63,6 +63,91 @@ public class HeapMigrationTests extends WurstScriptTest {
     }
 
     @Test
+    public void destroyedRootKeepsFieldStorageForAliases() throws IOException {
+        test().testLua(true).luaOnly(false).executeProg().runCompiletimeFunctions(true)
+            .executeProgOnlyAfterTransforms().lines("package Test",
+                "native testSuccess()",
+                "function compiletime<T:>(T t) returns T",
+                "    return t",
+                "class Item",
+                "    int field",
+                "let old = compiletime(new Item())",
+                "@compiletime Item alias = null",
+                "@compiletime function seed()",
+                "    alias = old",
+                "    old.field = 66",
+                "    destroy old",
+                "init",
+                "    if old.field == 66 and alias.field == 66",
+                "        testSuccess()");
+        String name = "destroyedRootKeepsFieldStorageForAliases";
+        String jass = Files.readString(Path.of(TEST_OUTPUT_PATH, "HeapMigrationTests_" + name + "_no_opts.j"));
+        assertEquals(Pattern.compile("alloc_Item\\d*\\(\\)").matcher(jass).results().count(), 0L, jass);
+        String lua = compiledLua(name);
+        assertEquals(Pattern.compile("= Item_create\\d*\\(\\)").matcher(lua).results().count(), 0L, lua);
+    }
+
+    @Test
+    public void destroyedRootKeepsArrayFieldStorage() {
+        test().testLua(true).executeProg().runCompiletimeFunctions(true)
+            .executeProgOnlyAfterTransforms().lines("package Test",
+                "native testSuccess()",
+                "function compiletime<T:>(T t) returns T",
+                "    return t",
+                "class Item<T:>",
+                "    T field",
+                "    string text",
+                "    int array[2] values",
+                "let old = compiletime(new Item<int>())",
+                "@compiletime function seed()",
+                "    old.values[1] = 66",
+                "    destroy old",
+                "init",
+                "    if old.values[1] == 66 and old.field == 0 and old.text == \"\"",
+                "        testSuccess()");
+    }
+
+    @Test
+    public void destroyedRootMustFitJassFieldStorage() {
+        test().runCompiletimeFunctions(true).expectError("Cannot migrate object id 3")
+            .lines("globals",
+                "constant integer JASS_MAX_ARRAY_SIZE = 3",
+                "endglobals",
+                "package Test",
+                "class Item",
+                "    int field",
+                "@compiletime Item keep = null",
+                "@compiletime function seed()",
+                "    for i = 1 to 3",
+                "        keep = new Item()",
+                "    keep.field = 66",
+                "    destroy keep",
+                "init",
+                "    keep.field++");
+    }
+
+    @Test
+    public void destroyedReplacementOwnsTheFinalStorage() {
+        test().testLua(true).luaOnly(false).executeProg().runCompiletimeFunctions(true)
+            .executeProgOnlyAfterTransforms().lines("package Test",
+                "native testSuccess()",
+                "function compiletime<T:>(T t) returns T",
+                "    return t",
+                "class Item",
+                "    int field",
+                "let old = compiletime(new Item())",
+                "@compiletime function seed()",
+                "    old.field = 66",
+                "    destroy old",
+                "    let last = new Item()",
+                "    last.field = 77",
+                "    destroy last",
+                "init",
+                "    if old.field == 77",
+                "        testSuccess()");
+    }
+
+    @Test
     public void destroyedRootKeepsItsIdWithoutRecreatingTheObject() {
         test().testLua(true).luaOnly(false).executeProg().runCompiletimeFunctions(true)
             .executeProgOnlyAfterTransforms().lines("package Test",

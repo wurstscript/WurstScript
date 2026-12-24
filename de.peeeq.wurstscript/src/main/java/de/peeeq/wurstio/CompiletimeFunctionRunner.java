@@ -534,8 +534,19 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
 
             delayedActions.add(() -> {
                 if (obj.isDestroyed()) {
-                    // This expression's id can already belong to a different object.
-                    return;
+                    // Destroy releases the descriptor, not the field storage. Only the last
+                    // occupant of the slot may replay its fields, even if it too was destroyed
+                    // and the sole retained alias came from an earlier allocation.
+                    ILconstObject last = Objects.requireNonNull(globalState.getObjectByIndex(obj.getObjectId(), obj.getType()));
+                    if (last != obj) {
+                        if (last.getType().equalsType(obj.getType())) {
+                            constantToExpr(trace, last, last.getType(), path + "/slot");
+                        }
+                        return;
+                    }
+                    if (translator.isLuaTarget()) {
+                        restoreLuaFieldDefaults(obj, res);
+                    }
                 }
                 for (Map.Entry<ImVar, Map<List<Integer>, ILconst>> entry : obj.getAttributes().rowMap().entrySet()) {
                     ImVar var = entry.getKey();
@@ -570,6 +581,33 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             return res;
         }
     };
+
+    /** A dead slot has no allocation to supply Lua's per-instance array tables and scalar defaults. */
+    private void restoreLuaFieldDefaults(ILconstObject obj, ImVar slot) {
+        Element trace = obj.getTrace();
+        for (ImVar field : LuaFieldDefaults.fieldsOf(obj.getImClass(), translator)) {
+            if (obj.get(field, List.of()).isPresent()) {
+                continue;
+            }
+            ImMemberAccess target = JassIm.ImMemberAccess(trace, JassIm.ImVarAccess(slot),
+                JassIm.ImTypeArguments(), field, JassIm.ImExprs());
+            ImType type = target.attrTyp();
+            ImExpr value;
+            if (type instanceof ImArrayLikeType) {
+                ImVar array = JassIm.ImVar(trace, type, "retainedFieldArray", false);
+                getCompiletimeStateInitFunction().getLocals().add(array);
+                value = JassIm.ImVarAccess(array);
+            } else if (type instanceof ImSimpleType || type instanceof ImTupleType) {
+                value = LuaFieldDefaults.retainedFieldDefault(type);
+                if (value instanceof ImNull) {
+                    continue;
+                }
+            } else {
+                continue;
+            }
+            addCompiletimeStateInit(JassIm.ImSet(trace, target, value));
+        }
+    }
 
     private final GetAForB<IlConstHandle, ImVar> globalForHandle = new GetAForB<IlConstHandle, ImVar>() {
         @Override
@@ -752,6 +790,11 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             // An expression may have been lowered before a later @compiletime function destroyed
             // its object and reused the slot. Keep the numeric reference but allocate only the survivor.
             for (CompiletimeObjectInit init : objs) {
+                if (!translator.isLuaTarget() && init.object.getObjectId() >= translator.jassArraySize()) {
+                    throw new CompileError(init.object.getTrace(), "Cannot migrate object id "
+                        + init.object.getObjectId() + " with JASS_MAX_ARRAY_SIZE = " + translator.jassArraySize()
+                        + ". The highest usable index is " + (translator.jassArraySize() - 1) + ".");
+                }
                 if (init.object.isDestroyed()) {
                     objectInits.add(assignObject(init, JassIm.ImCast(JassIm.ImIntVal(init.object.getObjectId()),
                         TypesHelper.imInt(), init.object.getType().copy())));
@@ -765,13 +808,6 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                 objectInits.add(translator.jassAdvanceObjectIds(first.object.getTrace(),
                     classesOfGroup(erasedGroup), finalMax));
             } else {
-                for (CompiletimeObjectInit init : objs) {
-                    if (init.object.getObjectId() >= translator.jassArraySize()) {
-                        throw new CompileError(init.object.getTrace(), "Cannot migrate object id "
-                            + init.object.getObjectId() + " with JASS_MAX_ARRAY_SIZE = " + translator.jassArraySize()
-                            + ". The highest usable index is " + (translator.jassArraySize() - 1) + ".");
-                    }
-                }
                 emitJassObjectAllocs(objs, finalMax, erasedGroup, objectInits);
             }
         }
