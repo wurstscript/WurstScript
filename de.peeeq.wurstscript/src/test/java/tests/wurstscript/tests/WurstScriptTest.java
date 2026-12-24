@@ -1413,7 +1413,10 @@ public class WurstScriptTest {
         if (!executeProgOnlyAfterTransforms) {
             // we want to test that the interpreter works correctly before transforming the program in the translation step
             if (executeTests) {
-                testsRun = Math.max(testsRun, executeTests(gui, compiler.getImTranslator(), imProg));
+                // Running the tests lowers compiletime expressions and inserts allocator intrinsics.
+                // The raw IM interpreter and subsequent build both need the original translation.
+                ImTranslator forTests = compiler.getImTranslator().forkForTests();
+                testsRun = Math.max(testsRun, executeTests(gui, forTests, forTests.getImProg()));
             }
             if (executeProg) {
                 WLogger.info("Executing imProg before jass transformation");

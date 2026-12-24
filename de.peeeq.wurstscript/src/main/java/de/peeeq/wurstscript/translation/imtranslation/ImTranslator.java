@@ -751,8 +751,13 @@ public class ImTranslator implements SpecialisationLookup {
         this.runArgs = runArgs;
     }
 
+    /** Run tests on a copy when the program is still needed for a build or interpretation. */
+    public ImTranslator forkForTests() {
+        return forkForLowering(runArgs);
+    }
+
     /** Fork the frontend's pristine result. Compile-time execution and lowering must never mutate that result. */
-    public ImTranslator forkForLowering(RunArgs args) {
+    ImTranslator forkForLowering(RunArgs args) {
         if (compiletimeStateFunction != null || luaMultipleResultsLowered || luaFieldDefaultsMaterialized
             || !stackTraceStorage.isEmpty() || classManagementVars != null || !closuresInTranslation.isEmpty()
             || !erasedGenericAllocations.isEmpty()) {
