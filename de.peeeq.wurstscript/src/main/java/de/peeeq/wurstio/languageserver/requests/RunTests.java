@@ -117,6 +117,7 @@ public class RunTests extends UserRequest<Object> {
 
     @Override
     public Object execute(ModelManager modelManager) {
+        modelManager.refreshValidationSettings();
         if (modelManager.hasErrors()) {
             throw new RequestFailedException(MessageType.Error, "Fix errors in your code before running tests.\n" + modelManager.getFirstErrorDescription());
         }

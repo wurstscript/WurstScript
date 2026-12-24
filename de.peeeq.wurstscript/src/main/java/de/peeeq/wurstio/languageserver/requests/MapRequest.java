@@ -201,7 +201,7 @@ public abstract class MapRequest extends UserRequest<Object> {
 
     private static void checkModel(ModelManager modelManager, WurstCompilerJassImpl compiler, WurstModel model,
                                    RunArgs runArgs, Collection<CompilationUnit> units) {
-        boolean sameChecks = checksLikeTheModelManager(runArgs);
+        boolean sameChecks = checksLikeTheModelManager(modelManager, runArgs);
         if (sameChecks && modelManager.isChecked(model, units)) {
             compiler.adoptCheckedModel(model, units);
             return;
@@ -539,10 +539,10 @@ public abstract class MapRequest extends UserRequest<Object> {
 
     /**
      * Whether a compilation with these arguments checks the model as the model manager does, and so can take the
-     * manager's check over ({@link #checkModel}): the manager checks without the legacy Jass type checks.
+     * manager's check over ({@link #checkModel}). A strict compilation must never adopt a legacy check.
      */
-    static boolean checksLikeTheModelManager(RunArgs runArgs) {
-        return !runArgs.isLegacyJassTypeChecks();
+    static boolean checksLikeTheModelManager(ModelManager modelManager, RunArgs runArgs) {
+        return modelManager.usesLegacyJassTypeChecks() == runArgs.isLegacyJassTypeChecks();
     }
 
     private void replaceBaseScriptWithConfig(ModelManager modelManager, File scriptFile) throws IOException {

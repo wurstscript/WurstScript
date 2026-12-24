@@ -65,6 +65,7 @@ public class RunMap extends MapRequest {
             + ", wc3Path=" + wc3Path.orElse("default")
             + ", args=" + compileArgs);
 
+        modelManager.refreshValidationSettings();
         if (modelManager.hasErrors()) {
             throw new RequestFailedException(MessageType.Error, "Fix errors in your code before running.\n" + modelManager.getFirstErrorDescription());
         }

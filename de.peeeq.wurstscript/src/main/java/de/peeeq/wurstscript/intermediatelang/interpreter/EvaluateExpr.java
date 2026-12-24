@@ -50,14 +50,20 @@ public class EvaluateExpr {
             args[i] = arguments.get(i).evaluate(globalState, localState);
         }
 
-        ILconst result = ILInterpreter.runFunc(globalState, f, e, args).getReturnVal();
-        // The stdlib computes a hash at compile time. Lua interns the original string instead.
-        if (globalState.isLuaTarget() && result instanceof ILconstInt index && args.length == 1
-            && args[0] instanceof ILconstString string
-            && "stringToIndex".equals(LuaTranslator.getTypeCastingFunctionName(f))) {
-            return ILconstInt.stringIndex(index.getVal(), string);
+        if (globalState.isLuaTarget() && args.length == 1) {
+            String cast = LuaTranslator.getTypeCastingFunctionName(f);
+            if ("stringToIndex".equals(cast)) {
+                if (args[0] instanceof ILconstString string) {
+                    return ILconstInt.create(globalState.luaStringIndex(string));
+                }
+                if (args[0] instanceof ILconstNull) {
+                    return ILconstInt.create(0);
+                }
+            } else if ("stringFromIndex".equals(cast) && args[0] instanceof ILconstInt index) {
+                return globalState.luaStringFromIndex(index.getVal());
+            }
         }
-        return result;
+        return ILInterpreter.runFunc(globalState, f, e, args).getReturnVal();
     }
 
     private static ILconst evaluateGenericNew(ImFunctionCall markerCall, ProgramState globalState) {
@@ -523,7 +529,7 @@ public class EvaluateExpr {
         if (TypesHelper.isIntType(targetType)) {
             if (res instanceof ILconstObject iLconstObject) {
                 globalState.noteObjectIdsRead();
-                return ILconstInt.objectId(iLconstObject);
+                return globalState.objectIdAsInt(iLconstObject);
             }
             if (res instanceof IlConstHandle ilConstHandle) {
                 globalState.noteObjectIdsRead();
@@ -533,7 +539,14 @@ public class EvaluateExpr {
             }
         }
         if (res instanceof ILconstInt iLconstInt) {
-            if (globalState.isLuaTarget() && iLconstInt.getVal() == 0 && iLconstInt.getIndexedString() == null) {
+            if (globalState.isLuaTarget() && iLconstInt.getVal() == 0) {
+                // Subsequent erasure must distinguish a null class key from the numeric key 0.
+                if (targetType instanceof ImClassType) {
+                    return ILconstInt.NULL_REFERENCE;
+                }
+                if (imCast.getFromType() instanceof ImClassType && TypesHelper.isIntType(targetType)) {
+                    return ILconstInt.create(0);
+                }
                 if (imCast.getFromType() instanceof ImAnyType && TypesHelper.isIntType(targetType)
                     && !iLconstInt.isNullReference()) {
                     return ILconstInt.ERASED_ZERO;

@@ -520,7 +520,7 @@ public class ILInterpreter implements AbstractInterpreter, AutoCloseable {
             return value;
         }
         if (value instanceof ILconstObject obj) {
-            return ILconstInt.objectId(obj);
+            return globalState.objectIdAsInt(obj);
         }
         if (value instanceof ILconstNull) {
             // A null class instance is integer 0 on Jass, and so is GetHandleId of a null handle.
@@ -545,7 +545,7 @@ public class ILInterpreter implements AbstractInterpreter, AutoCloseable {
             return value;
         }
         if (value instanceof ILconstObject obj) {
-            return ILconstInt.objectId(obj);
+            return globalState.objectIdAsInt(obj);
         }
         if (value instanceof ILconstNull) {
             return ILconstInt.create(0);

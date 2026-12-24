@@ -201,6 +201,7 @@ public class ImTranslator implements SpecialisationLookup {
     private List<ImFunction> compiletimeStateParts = List.of();
     private Map<String, Integer> compiletimeExpressionCounts = Map.of();
     private boolean compiletimeIntegerReferences;
+    private List<String> luaIndexedStringBytes = List.of();
     /** Each materialized snapshot reference's source path and the object/hashtable global it actually points to. */
     private final Map<String, String> compiletimeReferenceOwners = new TreeMap<>();
 
@@ -221,6 +222,15 @@ public class ImTranslator implements SpecialisationLookup {
 
     public boolean compiletimeIntegerReferences() {
         return compiletimeIntegerReferences;
+    }
+
+    public void setLuaIndexedStringBytes(List<String> strings) {
+        luaIndexedStringBytes = List.copyOf(strings);
+    }
+
+    /** One char per byte in id order, including slices that cannot be decoded as UTF-8. */
+    public List<String> luaIndexedStringBytes() {
+        return luaIndexedStringBytes;
     }
 
     public void setCompiletimeExpressionCounts(Map<String, Integer> counts) {
@@ -2730,6 +2740,12 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
         // global of the source.
         for (ImVar global : imProg.getGlobals()) {
             if (NamePreservation.isPreserved(global) || isHotReloadSourceGlobal(global)) readVariables.add(global);
+            // Jass inlining removes unreachable functions before MultiArrayEliminator emits
+            // the bounds checks. Keep their error handler and its dependencies (e.g. the
+            // stack-trace array) until the generated calls themselves keep them reachable.
+            if (needsArrayBoundsHandler(global) && readVariables.contains(global)) {
+                calculateCallRelations(errorFunc, includeUsedVariables);
+            }
         }
 
         // The game initialises common.j and blizzard.j globals itself, so their initialisers are in no
@@ -2754,6 +2770,11 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
             }
         }
         retiredFacts = functionFacts == null ? null : new IdentityHashMap<>();
+    }
+
+    private boolean needsArrayBoundsHandler(ImVar v) {
+        return v.getType() instanceof ImArrayTypeMulti array && array.getArraySize().size() == 2
+            && !isLuaTarget() && errorFunc != null;
     }
 
     private void calculateCallRelations(ImFunction rootFunction, boolean includeUsedVariables) {
@@ -2934,7 +2955,8 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
             if ((isGlobalOf(v) && NamePreservation.isPreserved(v)) || isHotReloadSourceGlobal(v)) {
                 continue;
             }
-            if (v.getIsBJ()) {
+            // Losing the last read can also remove the implicit bounds-check call.
+            if (v.getIsBJ() || needsArrayBoundsHandler(v)) {
                 return null;
             }
             if (readByBjInitialisers.contains(v)) {

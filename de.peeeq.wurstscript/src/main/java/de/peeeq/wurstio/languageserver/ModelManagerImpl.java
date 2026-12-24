@@ -74,6 +74,7 @@ public class ModelManagerImpl implements ModelManager {
     }
     private volatile @Nullable WurstModel model;
     private final File projectPath;
+    private boolean legacyJassTypeChecks;
     // dependency project folders discovered in _build/dependencies
     private final Set<File> dependencies = Sets.newLinkedHashSet();
     private final List<Consumer<PublishDiagnosticsParams>> onCompilationResultListeners = new ArrayList<>();
@@ -221,8 +222,35 @@ public class ModelManagerImpl implements ModelManager {
     }
 
     @Override
+    public boolean usesLegacyJassTypeChecks() {
+        return legacyJassTypeChecks;
+    }
+
+    private boolean projectUsesLegacyJass() {
+        return WurstBuildConfig.fromBuildFile(projectPath.toPath().resolve(ProjectConfigBuilder.FILE_NAME)).isPre124();
+    }
+
+    @Override
+    public void refreshValidationSettings() {
+        // A client may only watch source files, so a change to wurst.build need not have triggered an edit.
+        if (legacyJassTypeChecks != projectUsesLegacyJass()) {
+            checkProject();
+        }
+    }
+
+    @Override
     public void checkProject(WurstGui gui) {
         try {
+            boolean legacy = projectUsesLegacyJass();
+            if (legacy != legacyJassTypeChecks) {
+                // Import errors can stop a full check before validation starts. Never relabel a previous check.
+                synchronized (modelLock) {
+                    if (model != null) {
+                        uncheckedUnits.addAll(model);
+                    }
+                    legacyJassTypeChecks = legacy;
+                }
+            }
             resolveImports(gui);
 
             doTypeCheck(gui);
@@ -694,10 +722,15 @@ public class ModelManagerImpl implements ModelManager {
         for (CompileError e : gui.getErrorsAndWarnings()) {
             typeErrors.put(WFile.create(e.getSource().getFile()), e);
         }
-        Set<WFile> files = ImmutableSet.<WFile>builder()
-            .addAll(parseErrors.keySet())
-            .addAll(typeErrors.keySet())
-            .build();
+        Set<WFile> files = new LinkedHashSet<>(parseErrors.keySet());
+        files.addAll(typeErrors.keySet());
+        // Core files loaded by newModel have no parseErrors entry. Publish an empty list when a full
+        // check clears their last diagnostic, so both the editor and hasErrors() drop it.
+        otherErrors.forEach((file, diagnostics) -> {
+            if (!diagnostics.isEmpty()) {
+                files.add(file);
+            }
+        });
         for (WFile file : files) {
             List<CompileError> errors = ImmutableList.<CompileError>builder()
                 .addAll(parseErrors.getOrDefault(file, Collections.emptyList()))
@@ -738,6 +771,7 @@ public class ModelManagerImpl implements ModelManager {
 
     private WurstCompilerJassImpl getCompiler(WurstGui gui) {
         RunArgs runArgs = RunArgs.defaults();
+        runArgs.setLegacyJassTypeChecks(legacyJassTypeChecks);
         runArgs.addLibDirs(dependencies);
         WurstCompilerJassImpl comp = new WurstCompilerJassImpl(projectPath, gui, null, runArgs);
         comp.setHasCommonJ(true);
@@ -1363,7 +1397,6 @@ public class ModelManagerImpl implements ModelManager {
     private void doTypeCheckPartial(WurstGui gui, List<WFile> toCheckFilenames, Set<String> oldPackages,
                                     boolean oldJassNames) {
         WLogger.debug("do typecheck partial of " + toCheckFilenames);
-        WurstCompilerJassImpl comp = getCompiler(gui);
         List<CompilationUnit> toCheck = getCompilationUnits(toCheckFilenames);
 
         WurstModel model2 = model;
@@ -1373,7 +1406,7 @@ public class ModelManagerImpl implements ModelManager {
 
         Collection<CompilationUnit> toCheckRec = calculateCUsToUpdate(toCheck, oldPackages, oldJassNames, model2);
 
-        partialTypecheck(model2, toCheckRec, gui, comp);
+        partialTypecheck(model2, toCheckRec, gui);
     }
 
     @Override
@@ -1395,11 +1428,16 @@ public class ModelManagerImpl implements ModelManager {
             .anyMatch(file -> file.getUriString().endsWith(".j"));
         Collection<CompilationUnit> toCheckRec = calculateCUsToUpdate(toCheck1, oldPackageNames, jassNamesChanged, model2);
         WurstGui gui = new WurstGuiLogger();
-        WurstCompilerJassImpl comp = getCompiler(gui);
-        partialTypecheck(model2, toCheckRec, gui, comp);
+        partialTypecheck(model2, toCheckRec, gui);
     }
 
-    private void partialTypecheck(WurstModel model2, Collection<CompilationUnit> toCheckRec, WurstGui gui, WurstCompilerJassImpl comp) {
+    private void partialTypecheck(WurstModel model2, Collection<CompilationUnit> toCheckRec, WurstGui gui) {
+        // An edit to a Wurst body alone would otherwise leave the unedited Blizzard.j checked under the old rules.
+        if (legacyJassTypeChecks != projectUsesLegacyJass()) {
+            checkProject(gui);
+            return;
+        }
+        WurstCompilerJassImpl comp = getCompiler(gui);
         Collection<CompilationUnit> toCheck = withUncheckedUnits(model2, toCheckRec);
         boolean validated = false;
         try {

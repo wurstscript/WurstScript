@@ -191,6 +191,18 @@ public final class LuaFieldDefaults {
         return field.getType() instanceof ImArrayType || field.getType() instanceof ImArrayTypeMulti;
     }
 
+    /** A retained slot gets its defaults before tuple elimination, with the same component defaults as a new one. */
+    public static ImExpr retainedFieldDefault(ImType type) {
+        if (type instanceof ImTupleType tuple) {
+            ImExprs components = JassIm.ImExprs();
+            for (ImType component : tuple.getTypes()) {
+                components.add(retainedFieldDefault(component));
+            }
+            return JassIm.ImTupleExpr(components);
+        }
+        return defaultValue(type);
+    }
+
     /** The value a field of {@code type} holds before anything writes it, as the Lua backend prints defaults. */
     private static ImExpr defaultValue(ImType type) {
         if (type instanceof ImSimpleType simpleType) {
