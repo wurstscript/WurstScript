@@ -2,12 +2,14 @@ package de.peeeq.wurstio.languageserver;
 
 import de.peeeq.wurstio.WurstCompilerJassImpl;
 import de.peeeq.wurstio.languageserver.requests.BuildMap;
+import de.peeeq.wurstio.languageserver.requests.CleanProject;
 import de.peeeq.wurstio.languageserver.requests.MapRequest;
 import de.peeeq.wurstio.languageserver.requests.RequestFailedException;
 import de.peeeq.wurstscript.RunArgs;
 import de.peeeq.wurstscript.attributes.CompileError;
 import de.peeeq.wurstscript.gui.WurstGui;
 import de.peeeq.wurstscript.gui.WurstGuiLogger;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.wurstscript.projectconfig.WurstProjectConfigData;
 import org.testng.annotations.Test;
 
@@ -15,6 +17,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -102,6 +105,26 @@ public class LegacyJassModelTests {
         assertTrue(manager.getFirstErrorDescription().contains("missing"), manager.getFirstErrorDescription());
         manager.reconcile(manager.syncCompilationUnitContent(file, source));
         assertFalse(manager.hasErrors(), manager.getFirstErrorDescription());
+    }
+
+    @Test
+    public void cleanAfterInstallingTheTargetCoreClearsStaleDiagnostics() throws IOException {
+        Path root = project("v1.26a");
+        Path blizzard = root.resolve("_build/blizzard.j");
+        ModelManagerImpl manager = new ModelManagerImpl(root.toFile(), new BufferManager());
+        List<PublishDiagnosticsParams> reports = new ArrayList<>();
+        manager.onCompilationResult(reports::add);
+        manager.buildProject();
+        assertTrue(manager.getFirstErrorDescription().contains("Cannot return trigger"), manager.getFirstErrorDescription());
+
+        // Installing the matching core fixes the return type. There is no new warning to replace the old error.
+        Files.writeString(blizzard, Files.readString(blizzard).replace("return t\n", "return null\n"));
+        reports.clear();
+        new CleanProject().execute(manager);
+        assertFalse(manager.hasErrors(), manager.getFirstErrorDescription());
+        assertTrue(reports.stream().anyMatch(report -> WFile.create(report.getUri()).equals(WFile.create(blizzard))
+            && report.getDiagnostics().isEmpty()), reports.toString());
+        build(root, manager);
     }
 
     @Test

@@ -722,10 +722,15 @@ public class ModelManagerImpl implements ModelManager {
         for (CompileError e : gui.getErrorsAndWarnings()) {
             typeErrors.put(WFile.create(e.getSource().getFile()), e);
         }
-        Set<WFile> files = ImmutableSet.<WFile>builder()
-            .addAll(parseErrors.keySet())
-            .addAll(typeErrors.keySet())
-            .build();
+        Set<WFile> files = new LinkedHashSet<>(parseErrors.keySet());
+        files.addAll(typeErrors.keySet());
+        // Core files loaded by newModel have no parseErrors entry. Publish an empty list when a full
+        // check clears their last diagnostic, so both the editor and hasErrors() drop it.
+        otherErrors.forEach((file, diagnostics) -> {
+            if (!diagnostics.isEmpty()) {
+                files.add(file);
+            }
+        });
         for (WFile file : files) {
             List<CompileError> errors = ImmutableList.<CompileError>builder()
                 .addAll(parseErrors.getOrDefault(file, Collections.emptyList()))
