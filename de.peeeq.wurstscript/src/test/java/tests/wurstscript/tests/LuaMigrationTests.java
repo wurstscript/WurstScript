@@ -9,19 +9,52 @@ import static org.testng.Assert.expectThrows;
 
 public class LuaMigrationTests extends WurstScriptTest {
     @Test
+    public void partialByteIndicesUsedOnlyAtCompiletime() {
+        test().withStdLib().testLua(true).executeProg()
+            .runCompiletimeFunctions(true).executeProgOnlyAfterTransforms()
+            .lines("package Test",
+                "import TypeCasting",
+                "let same = compiletime(stringToIndex(SubString(\"ä\", 0, 1)) == stringToIndex(SubString(\"ä\", 0, 1)))",
+                "init",
+                "    if same",
+                "        testSuccess()");
+    }
+
+    @Test
+    public void partialByteIndicesRoundTripWithoutCollidingWithText() {
+        test().withStdLib().testLua(true).executeProg()
+            .runCompiletimeFunctions(true).executeProgOnlyAfterTransforms()
+            .lines("package Test",
+                "import TypeCasting",
+                "let left = compiletime(stringToIndex(SubString(\"ä\", 0, 1)))",
+                "let right = compiletime(stringToIndex(SubString(\"ä\", 1, 2)))",
+                "let whole = compiletime(stringToIndex(\"Ã\"))",
+                "let mixed = compiletime(stringToIndex(SubString(\"ä\", 0, 1) + \"123\"))",
+                "init",
+                "    if left == right or left == whole or left == mixed",
+                "        testFail(\"duplicate index\")",
+                "    if stringToIndex(SubString(\"ä\", 0, 1)) != left or stringToIndex(SubString(\"ä\", 1, 2)) != right",
+                "        testFail(\"missing byte key\")",
+                "    if stringFromIndex(whole) != \"Ã\" or stringFromIndex(mixed) != SubString(\"ä\", 0, 1) + \"123\"",
+                "        testFail(\"text or mixed bytes changed\")",
+                "    if stringFromIndex(left) + stringFromIndex(right) == \"ä\"",
+                "        testSuccess()");
+    }
+
+    @Test
     public void hotReloadCannotReassignLiveStringIndices() {
         RunArgs args = new RunArgs().with("-lua", "-luaHotReload", "-lib", StdLib.getLib(), "-runcompiletimefunctions");
         String program = """
             package Test
             import TypeCasting
-            let a = compiletime(stringToIndex("%s"))
-            let b = compiletime(stringToIndex("%s"))
+            let a = compiletime(stringToIndex(SubString("%s", 1, 2)))
+            let b = compiletime(stringToIndex(SubString("%s", 1, 2)))
             init
                 if a != b
                     testSuccess()
             """;
-        var before = compileLuaHotReloadManifest(true, args, new CU("Test", program.formatted("a", "b")));
-        var after = compileLuaHotReloadManifest(true, args, new CU("Test", program.formatted("b", "a")));
+        var before = compileLuaHotReloadManifest(true, args, new CU("Test", program.formatted("ä", "ö")));
+        var after = compileLuaHotReloadManifest(true, args, new CU("Test", program.formatted("ö", "ä")));
         var rejected = expectThrows(LuaHotReload.Rejected.class,
             () -> LuaHotReload.payload(before, after, LuaHotReload.History.NONE, 1));
         assertTrue(rejected.getMessage().contains("__wurst_string_index_map"), rejected.getMessage());

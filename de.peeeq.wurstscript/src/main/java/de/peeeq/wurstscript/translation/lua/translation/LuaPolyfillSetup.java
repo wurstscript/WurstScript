@@ -1,6 +1,10 @@
 package de.peeeq.wurstscript.translation.lua.translation;
 
+import de.peeeq.wurstscript.intermediatelang.ILconstString;
 import de.peeeq.wurstscript.luaAst.*;
+
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 
 import static de.peeeq.wurstscript.translation.lua.translation.ExprTranslation.WURST_SUPERTYPES;
 
@@ -127,6 +131,17 @@ class LuaPolyfillSetup {
         return new OldGenericsHelpers(toInt, fromInt);
     }
 
+    private static LuaExpr indexedStringLiteral(String bytes) {
+        ILconstString value = ILconstString.ofBytes(bytes);
+        if (value.isText()) {
+            return LuaAst.LuaExprStringVal(value.text());
+        }
+        // SubString can split a UTF-8 character. Lua's fixed-width byte escapes keep
+        // those keys distinct and prevent any adjacent digits from extending an escape.
+        String escaped = HexFormat.of().withPrefix("\\x").formatHex(bytes.getBytes(StandardCharsets.ISO_8859_1));
+        return LuaAst.LuaLiteral("\"" + escaped + "\"");
+    }
+
     static void createStringIndexFunctions(LuaTranslator tr) {
         // made by the bootstrap, like the object index maps
         LuaVariable map = LuaAst.LuaVariable("__wurst_string_index_map", LuaAst.LuaNoExpr());
@@ -136,10 +151,11 @@ class LuaPolyfillSetup {
         LuaTableFields byString = LuaAst.LuaTableFields();
         LuaTableFields byIndex = LuaAst.LuaTableFields();
         int count = 0;
-        for (String value : tr.imTr.luaIndexedStrings()) {
+        for (String bytes : tr.imTr.luaIndexedStringBytes()) {
             count++;
-            byString.add(LuaAst.LuaTableExprField(LuaAst.LuaExprStringVal(value), LuaAst.LuaExprIntVal(Integer.toString(count))));
-            byIndex.add(LuaAst.LuaTableSingleField(LuaAst.LuaExprStringVal(value)));
+            LuaExpr value = indexedStringLiteral(bytes);
+            byString.add(LuaAst.LuaTableExprField(value, LuaAst.LuaExprIntVal(Integer.toString(count))));
+            byIndex.add(LuaAst.LuaTableSingleField(value.copy()));
         }
         tr.deferMainInit(LuaAst.LuaAssignment(LuaAst.LuaExprVarAccess(map), LuaAst.LuaTableConstructor(LuaAst.LuaTableFields(
             LuaAst.LuaTableNamedField("counter", LuaAst.LuaExprIntVal(Integer.toString(count))),

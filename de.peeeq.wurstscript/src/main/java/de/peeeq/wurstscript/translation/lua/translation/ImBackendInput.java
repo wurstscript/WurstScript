@@ -53,7 +53,7 @@ final class ImBackendInput extends ImMetadataAdapter {
         facts.put("hooks", translator.hotReloadHooks());
         facts.put("compiletime-expressions", translator.compiletimeExpressionCounts());
         facts.put("compiletime-integer-references", translator.compiletimeIntegerReferences());
-        facts.put("compiletime-string-indices", translator.luaIndexedStrings());
+        facts.put("compiletime-string-indices", translator.luaIndexedStringBytes());
         facts.put("compiletime-reference-owners", translator.compiletimeReferenceOwners());
         Map<ImVar, String> compiletimeGlobals = new LinkedHashMap<>();
         for (ImVar global : translator.compiletimeGlobals()) compiletimeGlobals.put(global, translator.compiletimeGlobalIdentity(global));

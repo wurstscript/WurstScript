@@ -165,8 +165,7 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             long tWriteback = System.nanoTime();
             runDelayedActions();
             translator.setCompiletimeExpressionCounts(persistedExpressionCounts);
-            translator.setLuaIndexedStrings(globalState.luaIndexedStrings().stream()
-                .map(string -> literalText(string, imProg.getTrace())).toList());
+            translator.setLuaIndexedStringBytes(globalState.luaIndexedStrings().stream().map(ILconstString::getVal).toList());
             translator.setCompiletimeIntegerReferences(globalState.objectIdsRead());
             emitCompiletimeObjectAllocs();
             if (functionFlag == FunctionFlagToRun.CompiletimeFunctions) {

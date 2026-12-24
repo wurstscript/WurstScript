@@ -201,7 +201,7 @@ public class ImTranslator implements SpecialisationLookup {
     private List<ImFunction> compiletimeStateParts = List.of();
     private Map<String, Integer> compiletimeExpressionCounts = Map.of();
     private boolean compiletimeIntegerReferences;
-    private List<String> luaIndexedStrings = List.of();
+    private List<String> luaIndexedStringBytes = List.of();
     /** Each materialized snapshot reference's source path and the object/hashtable global it actually points to. */
     private final Map<String, String> compiletimeReferenceOwners = new TreeMap<>();
 
@@ -224,12 +224,13 @@ public class ImTranslator implements SpecialisationLookup {
         return compiletimeIntegerReferences;
     }
 
-    public void setLuaIndexedStrings(List<String> strings) {
-        luaIndexedStrings = List.copyOf(strings);
+    public void setLuaIndexedStringBytes(List<String> strings) {
+        luaIndexedStringBytes = List.copyOf(strings);
     }
 
-    public List<String> luaIndexedStrings() {
-        return luaIndexedStrings;
+    /** One char per byte in id order, including slices that cannot be decoded as UTF-8. */
+    public List<String> luaIndexedStringBytes() {
+        return luaIndexedStringBytes;
     }
 
     public void setCompiletimeExpressionCounts(Map<String, Integer> counts) {
