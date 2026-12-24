@@ -2740,6 +2740,12 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
         // global of the source.
         for (ImVar global : imProg.getGlobals()) {
             if (NamePreservation.isPreserved(global) || isHotReloadSourceGlobal(global)) readVariables.add(global);
+            // Jass inlining removes unreachable functions before MultiArrayEliminator emits
+            // the bounds checks. Keep their error handler and its dependencies (e.g. the
+            // stack-trace array) until the generated calls themselves keep them reachable.
+            if (needsArrayBoundsHandler(global) && readVariables.contains(global)) {
+                calculateCallRelations(errorFunc, includeUsedVariables);
+            }
         }
 
         // The game initialises common.j and blizzard.j globals itself, so their initialisers are in no
@@ -2764,6 +2770,11 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
             }
         }
         retiredFacts = functionFacts == null ? null : new IdentityHashMap<>();
+    }
+
+    private boolean needsArrayBoundsHandler(ImVar v) {
+        return v.getType() instanceof ImArrayTypeMulti array && array.getArraySize().size() == 2
+            && !isLuaTarget() && errorFunc != null;
     }
 
     private void calculateCallRelations(ImFunction rootFunction, boolean includeUsedVariables) {
@@ -2944,7 +2955,8 @@ private void callInitFunc(Set<WPackage> calledInitializers, WPackage p, @Nullabl
             if ((isGlobalOf(v) && NamePreservation.isPreserved(v)) || isHotReloadSourceGlobal(v)) {
                 continue;
             }
-            if (v.getIsBJ()) {
+            // Losing the last read can also remove the implicit bounds-check call.
+            if (v.getIsBJ() || needsArrayBoundsHandler(v)) {
                 return null;
             }
             if (readByBjInitialisers.contains(v)) {

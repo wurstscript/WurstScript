@@ -108,6 +108,24 @@ public class HeapMigrationTests extends WurstScriptTest {
     }
 
     @Test
+    public void arrayBoundsErrorRemainsReachableWithoutAnAllocator() {
+        test().testLua(true).luaOnly(false).executeProg().runCompiletimeFunctions(true)
+            .executeProgOnlyAfterTransforms().lines("package Test",
+                "native testSuccess()",
+                "function compiletime<T:>(T t) returns T",
+                "    return t",
+                "class Item",
+                "    int array[2] values",
+                "let old = compiletime(new Item())",
+                "@compiletime function seed()",
+                "    old.values[1] = 66",
+                "    destroy old",
+                "init",
+                "    if old.values[1] == 66",
+                "        testSuccess()");
+    }
+
+    @Test
     public void destroyedRootMustFitJassFieldStorage() {
         test().runCompiletimeFunctions(true).expectError("Cannot migrate object id 3")
             .lines("globals",
