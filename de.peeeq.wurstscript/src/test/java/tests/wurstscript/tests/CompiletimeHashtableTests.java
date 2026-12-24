@@ -39,6 +39,29 @@ public class CompiletimeHashtableTests extends WurstScriptTest {
     }
 
     @Test
+    public void onlySurvivingObjectReferencesCauseAllocations() {
+        test().testLua(true).luaOnly(false).executeProg().executeProgOnlyAfterTransforms()
+            .runCompiletimeFunctions(true).lines(program(
+                "native instanceCount(int typeId) returns int",
+                "class Scratch",
+                "@compiletime function fill()",
+                "    let a = new Scratch()",
+                "    let id = a castTo int",
+                "    SaveInteger(h, 1, 1, id)",
+                "    SaveInteger(h, 1, 1, 1)",
+                "    SaveInteger(h, 1, 2, id)",
+                "    RemoveSavedInteger(h, 1, 2)",
+                "    SaveInteger(h, 1, 3, id + 0)",
+                "    let dead = new Scratch()",
+                "    SaveInteger(h, 1, 4, dead castTo int)",
+                "    destroy dead",
+                "init",
+                "    if instanceCount(Scratch.typeId) == 0 and LoadInteger(h, 1, 1) == 1",
+                "        and LoadInteger(h, 1, 3) == 1 and LoadInteger(h, 1, 4) == 2",
+                "        testSuccess()"));
+    }
+
+    @Test
     public void valuesOfDifferentTypesShareAKeyAndAreReplayed() {
         test().executeProg(true).executeProgOnlyAfterTransforms().runCompiletimeFunctions(true).lines(program(
             "@compiletime",

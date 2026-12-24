@@ -522,7 +522,7 @@ public class EvaluateExpr {
         if (TypesHelper.isIntType(targetType)) {
             if (res instanceof ILconstObject iLconstObject) {
                 globalState.noteObjectIdsRead();
-                return ILconstInt.create(iLconstObject.getObjectId());
+                return ILconstInt.objectId(iLconstObject);
             }
             if (res instanceof IlConstHandle ilConstHandle) {
                 globalState.noteObjectIdsRead();

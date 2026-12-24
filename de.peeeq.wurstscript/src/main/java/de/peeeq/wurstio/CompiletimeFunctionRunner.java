@@ -562,9 +562,9 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                 ImVar res = JassIm.ImVar(trace, type, type + "_compiletime", false);
                 imProg.getGlobals().add(res);
                 globalState.setValUntracked(res, a);
-                globalIdentity(res);
+                String path = globalIdentity(res);
 
-                init = constantToExprHashtable(trace, res, a, map);
+                init = constantToExprHashtable(trace, res, path, map);
                 addCompiletimeStateInitAlloc(trace, res, init);
 
                 return res;
@@ -1328,7 +1328,7 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
      * Stores a hashtable value in a compiletime expression
      * by generating the respective native calls
      */
-    private ImExpr constantToExprHashtable(Element trace, ImVar htVar, IlConstHandle handle, HashtableProvider.WurstHashtable map) {
+    private ImExpr constantToExprHashtable(Element trace, ImVar htVar, String path, HashtableProvider.WurstHashtable map) {
         WPos errorPos = trace.attrErrorPos();
         // we have to collect all values after all compiletime functions have run, so use delayedActions
         delayedActions.add(() -> {
@@ -1346,11 +1346,20 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                     if (saveInteger == null) {
                         saveInteger = findNative("SaveInteger", errorPos);
                     }
+                    // HashMap erases class values to integer ids. Only a surviving entry can keep the
+                    // object alive, and the number alone cannot identify its Jass allocator.
+                    ILconstObject object = iv.getReferencedObject();
+                    ImExpr saved = JassIm.ImIntVal(iv.getVal());
+                    if (object != null && !object.isDestroyed()) {
+                        ImExpr ref = constantToExpr(trace, object, object.getType(),
+                            path + "[" + parentKey + "," + childKey + "]");
+                        saved = JassIm.ImCast(ref, object.getType(), TypesHelper.imInt());
+                    }
                     batch.add(JassIm.ImFunctionCall(trace, saveInteger, JassIm.ImTypeArguments(), JassIm.ImExprs(
                             JassIm.ImVarAccess(htVar),
                             JassIm.ImIntVal(parentKey),
                             JassIm.ImIntVal(childKey),
-                            JassIm.ImIntVal(iv.getVal())
+                            saved
                     ), false, CallType.NORMAL));
                 } else if (v instanceof ILconstReal iv) {
                     if (saveReal == null) {

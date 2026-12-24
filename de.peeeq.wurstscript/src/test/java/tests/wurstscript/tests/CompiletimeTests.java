@@ -356,6 +356,42 @@ public class CompiletimeTests extends WurstScriptTest {
     }
 
     @Test
+    public void compiletimeHashtableKeepsErasedObjectValues() {
+        test().testLua(true).luaOnly(false).executeProg(true)
+            .executeProgOnlyAfterTransforms().runCompiletimeFunctions(true)
+            .lines("type agent extends handle",
+                   "type hashtable extends agent",
+                   "package Test",
+                   "native testSuccess()",
+                   "@extern native InitHashtable() returns hashtable",
+                   "@extern native LoadInteger(hashtable h, int p, int c) returns int",
+                   "@extern native SaveInteger(hashtable h, int p, int c, int i)",
+                   "function compiletime<T:>(T t) returns T",
+                   "    return t",
+                   "class Map<V>",
+                   "    hashtable data = InitHashtable()",
+                   "    function put(int key, V value)",
+                   "        SaveInteger(data, 0, key, value castTo int)",
+                   "    function get(int key) returns V",
+                   "        return LoadInteger(data, 0, key) castTo V",
+                   "class Example",
+                   "    let inner = new Map<int>()",
+                   "let outer = compiletime(new Map<Example>())",
+                   "@compiletime function fill()",
+                   "    for i = 1 to 2",
+                   "        let e = new Example()",
+                   "        e.inner.put(1, i * 10)",
+                   "        outer.put(i, e)",
+                   "init",
+                   "    let a = outer.get(1)",
+                   "    let b = outer.get(2)",
+                   "    let fresh = new Example()",
+                   "    if a != fresh and b != fresh and a.inner != null and b.inner != null",
+                   "        if a.inner.get(1) == 10 and b.inner.get(1) == 20",
+                   "            testSuccess()");
+    }
+
+    @Test
     public void testCompiletimeHashtableArrayState() {
         test().executeProg(true).executeProgOnlyAfterTransforms().runCompiletimeFunctions(true)
             .lines("type agent extends handle",
@@ -908,6 +944,27 @@ public class CompiletimeTests extends WurstScriptTest {
                         "init",
                         "    if damageTable.size() == 100 and getDamage(50) == 2500",
                         "        testSuccess()");
+    }
+
+    /** #1641: the only path to the Example goes through the integer value in the outer table. */
+    @Test
+    public void iterableMapMigratesAnObjectAndItsNestedMap() {
+        test().withStdLib().testLua(true).luaOnly(false).executeProg()
+            .runCompiletimeFunctions(true).executeProgOnlyAfterTransforms()
+            .lines("package Test",
+                   "import HashMap",
+                   "class Example",
+                   "    let inner = new IterableMap<int, Example>()",
+                   "let outer = compiletime(new IterableMap<int, Example>())",
+                   "@compiletime function fill()",
+                   "    let e = new Example()",
+                   "    outer.put(1, e)",
+                   "    outer.put(2, e)",
+                   "    e.inner.put(3, e)",
+                   "init",
+                   "    let e = outer.get(1)",
+                   "    if e != null and e.inner != null and e == outer.get(2) and e.inner.get(3) == e",
+                   "        testSuccess()");
     }
 
     /** A compile-time old-generic HashMap keyed by the ids of new-generic objects finds them at run time. */

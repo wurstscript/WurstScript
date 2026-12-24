@@ -4,15 +4,32 @@ import de.peeeq.wurstscript.WurstOperator;
 
 import de.peeeq.wurstscript.types.WurstType;
 import de.peeeq.wurstscript.types.WurstTypeInt;
+import org.eclipse.jdt.annotation.Nullable;
 
 import java.util.Objects;
 
 public class ILconstInt extends ILconstAbstract implements ILconstNum {
 
     private final int val;
+    private final @Nullable ILconstObject referencedObject;
 
     public ILconstInt(int intVal) {
         this.val = intVal;
+        this.referencedObject = null;
+    }
+
+    private ILconstInt(ILconstObject object) {
+        this.val = object.getObjectId();
+        this.referencedObject = object;
+    }
+
+    /** Keep the source of a class id through copies and erased generic calls. Arithmetic produces plain ints. */
+    public static ILconstInt objectId(ILconstObject object) {
+        return new ILconstInt(object);
+    }
+
+    public @Nullable ILconstObject getReferencedObject() {
+        return referencedObject;
     }
 
 
