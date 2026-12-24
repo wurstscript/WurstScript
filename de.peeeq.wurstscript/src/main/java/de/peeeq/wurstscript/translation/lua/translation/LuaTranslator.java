@@ -3386,7 +3386,7 @@ public class LuaTranslator {
         return names;
     }
 
-    public String getTypeCastingFunctionName(ImFunction f) {
+    public static @Nullable String getTypeCastingFunctionName(ImFunction f) {
         de.peeeq.wurstscript.ast.Element trace = f.attrTrace();
         if (trace instanceof FuncDef fd && fd.attrNearestPackage() instanceof WPackage p) {
             if ("TypeCasting".equals(p.getName())) {

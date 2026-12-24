@@ -53,10 +53,10 @@ public class DefaultValue {
     }
 
     public static ILconst get(ImClassType ct) {
-        return new ILconstInt(0);
+        return ILconstInt.NULL_REFERENCE;
     }
 
     public static ILconst get(ImAnyType imAnyType) {
-        return new ILconstInt(0);
+        return ILconstInt.NULL_REFERENCE;
     }
 }

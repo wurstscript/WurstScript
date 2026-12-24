@@ -34,9 +34,9 @@ public class ProgramState extends State implements AutoCloseable {
     private final Set<String> missingNativeFuncs = new HashSet<>();
     private ImProg prog;
     private final Map<ImClass, Object> classKeyLookup = new HashMap<>();
-    /** The key of the one id space all classes share; see {@link #useOneObjectIdSpace}. */
+    /** The key of the one id space all classes share on Lua. */
     private static final Object SHARED_ID_SPACE = new Object();
-    private boolean oneObjectIdSpace;
+    private boolean luaTarget;
     /** Whether the program read a type id; see {@link #noteTypeIdsRead}. */
     private boolean typeIdsRead;
     /** Compile-time integers may retain object/handle identities which a live allocator cannot reproduce. */
@@ -265,7 +265,7 @@ public class ProgramState extends State implements AutoCloseable {
     }
 
     protected Object classKey(ImClass clazz) {
-        if (oneObjectIdSpace) {
+        if (luaTarget) {
             return SHARED_ID_SPACE;
         }
         return classKeyLookup.getOrDefault(clazz, clazz);
@@ -277,11 +277,15 @@ public class ProgramState extends State implements AutoCloseable {
      * keeps its id in the generated script, so the ids must come from the allocator of the target.
      * Called before anything is allocated.
      */
-    public void useOneObjectIdSpace() {
+    public void useLuaTarget() {
         if (!objectIdSpaces.isEmpty()) {
             throw new IllegalStateException("The id spaces are chosen before the first allocation.");
         }
-        oneObjectIdSpace = true;
+        luaTarget = true;
+    }
+
+    boolean isLuaTarget() {
+        return luaTarget;
     }
 
     public void deallocate(ILconstObject obj, ImClass clazz, Element trace) {

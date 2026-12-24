@@ -13,6 +13,7 @@ import de.peeeq.wurstscript.jassinterpreter.ExitwhenException;
 import de.peeeq.wurstscript.jassinterpreter.ReturnException;
 import de.peeeq.wurstscript.translation.imtranslation.CallType;
 import de.peeeq.wurstscript.translation.imtranslation.ImPrinter;
+import de.peeeq.wurstscript.translation.lua.translation.LuaTranslator;
 import de.peeeq.wurstscript.types.TypesHelper;
 import io.vavr.control.Either;
 import org.eclipse.jdt.annotation.Nullable;
@@ -49,7 +50,14 @@ public class EvaluateExpr {
             args[i] = arguments.get(i).evaluate(globalState, localState);
         }
 
-        return ILInterpreter.runFunc(globalState, f, e, args).getReturnVal();
+        ILconst result = ILInterpreter.runFunc(globalState, f, e, args).getReturnVal();
+        // The stdlib computes a hash at compile time. Lua interns the original string instead.
+        if (globalState.isLuaTarget() && result instanceof ILconstInt index && args.length == 1
+            && args[0] instanceof ILconstString string
+            && "stringToIndex".equals(LuaTranslator.getTypeCastingFunctionName(f))) {
+            return ILconstInt.stringIndex(index.getVal(), string);
+        }
+        return result;
     }
 
     private static ILconst evaluateGenericNew(ImFunctionCall markerCall, ProgramState globalState) {
@@ -525,6 +533,15 @@ public class EvaluateExpr {
             }
         }
         if (res instanceof ILconstInt iLconstInt) {
+            if (globalState.isLuaTarget() && iLconstInt.getVal() == 0 && iLconstInt.getIndexedString() == null) {
+                if (imCast.getFromType() instanceof ImAnyType && TypesHelper.isIntType(targetType)
+                    && !iLconstInt.isNullReference()) {
+                    return ILconstInt.ERASED_ZERO;
+                }
+                if (targetType instanceof ImAnyType && TypesHelper.isIntType(imCast.getFromType())) {
+                    return iLconstInt.isErasedZero() ? ILconstInt.create(0) : ILconstInt.NULL_REFERENCE;
+                }
+            }
             if (targetType instanceof ImClassType imClassType) {
                 // 0 is the null reference, and an id without a live object stays the integer, as on Jass.
                 ILconstObject obj = globalState.getObjectByIndex(iLconstInt.getVal(), imClassType);
