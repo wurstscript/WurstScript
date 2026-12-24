@@ -10,8 +10,95 @@ import org.wurstscript.projectconfig.WurstProjectConfigData;
 import java.util.List;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertTrue;
 
 public class LegacyMigrationTests extends WurstScriptTest {
+    @Test
+    public void migratedStringKeysAndValues() throws Exception {
+        // The pinned stdlib predates Jass string table migration. Lua uses its own string indices.
+        test().withStdLib().testLua(true).executeProg()
+            .runCompiletimeFunctions(true).executeProgOnlyAfterTransforms()
+            .lines("package Test",
+                "import HashMap",
+                "class Example",
+                "    let inner = new IterableMap<string,string>()",
+                "let outer = compiletime(new IterableMap<string,Example>())",
+                "let plain = compiletime(InitHashtable())",
+                "@compiletime function seed()",
+                "    let e = new Example()",
+                "    e.inner.put(\"Hello\", \"old\")",
+                "    e.inner.put(\"hello\", \"second\")",
+                "    e.inner.put(\"Hello\", \"first\")",
+                "    e.inner.put(\"\", \"empty\")",
+                "    outer.put(\"test\", e)",
+                "    SaveInteger(plain, 1, StringHash(\"test\"), 17)",
+                "init",
+                "    let e = outer.get(\"test\")",
+                "    if e == null",
+                "        testFail(\"missing example\")",
+                "    if e.inner.get(\"Hello\") != \"first\" or e.inner.get(\"hello\") != \"second\"",
+                "        testFail(\"inner strings\")",
+                "    if e.inner.get(\"\") != \"empty\"",
+                "        testFail(\"empty string\")",
+                "    if LoadInteger(plain, 1, StringHash(\"test\")) != 17",
+                "        testFail(\"ordinary hash\")",
+                "    testSuccess()");
+        assertTrue(compiledLua("migratedStringKeysAndValues").contains("__wurst_stringToIndex(\"first\")"));
+    }
+
+    @Test
+    public void migratedZeroIsDistinctFromAnOrdinaryTableIndex() throws Exception {
+        test().withStdLib().testLua(true).luaOnly(false).executeProg()
+            .runCompiletimeFunctions(true).executeProgOnlyAfterTransforms()
+            .lines("package Test",
+                "import HashMap",
+                "import HashSet",
+                "let values = compiletime(new HashMap<int,int>())",
+                "let set = compiletime(new HashSet<int>())",
+                "let plain = compiletime(InitHashtable())",
+                "@compiletime function seed()",
+                "    values.put(0,77)",
+                "    values.put(3,0)",
+                "    set.add(11,0,22)",
+                "    SaveInteger(plain,0,0,42)",
+                "init",
+                "    if set.count(0) != 1",
+                "        testFail(\"missing zero\")",
+                "    if values.get(0) != 77",
+                "        testFail(\"zero key\")",
+                "    if not values.has(3) or values.get(3) != 0",
+                "        testFail(\"zero value\")",
+                "    if not set.remove(0) or set.size() != 2",
+                "        testFail(\"zero removal\")",
+                "    if LoadInteger(plain,0,0) != 42",
+                "        testFail(\"ordinary zero\")",
+                "    testSuccess()");
+        String lua = compiledLua("migratedZeroIsDistinctFromAnOrdinaryTableIndex");
+        assertTrue(lua.contains(", __wurst_oldGenericsZero, 77)") || lua.contains("[__wurst_oldGenericsZero] = 77"));
+    }
+
+    @Test
+    public void migratedGenericZeroAndNullRemainDistinct() {
+        test().withStdLib().testLua(true).inline().localOptimizations().executeProg()
+            .runCompiletimeFunctions(true).executeProgOnlyAfterTransforms()
+            .lines("package Test",
+                "class Box<T>",
+                "    int slot",
+                "    function put(T value)",
+                "        slot = value castTo int",
+                "    function isNull() returns bool",
+                "        return (slot castTo T) == null",
+                "class Example",
+                "let number = compiletime(new Box<int>())",
+                "let absent = compiletime(new Box<Example>())",
+                "@compiletime function seed()",
+                "    number.put(0)",
+                "    absent.put(null)",
+                "init",
+                "    if not number.isNull() and absent.isNull()",
+                "        testSuccess()");
+    }
+
     @Test
     public void testsCannotConsumeTheFollowingBuildsCompiletimeExpressions() {
         RunArgs args = new RunArgs().with("-runcompiletimefunctions");

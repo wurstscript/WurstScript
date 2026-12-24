@@ -118,7 +118,7 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
         // the program alone, which is what a specialised node was copied from.
         globalState.setSpecialisations(tr);
         if (tr.isLuaTarget()) {
-            globalState.useOneObjectIdSpace();
+            globalState.useLuaTarget();
         }
         initializeBackendConstants();
         this.interpreter = new ILInterpreter(imProg, gui, mapFile, globalState);
@@ -633,6 +633,15 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
         if (value instanceof ILconstBool iLconstBool) {
             return JassIm.ImBoolVal(iLconstBool.getVal());
         } else if (value instanceof ILconstInt iLconstInt) {
+            // Replay old generic encodings through the same casts as runtime writes. A raw
+            // integer with the same numeric value (including StringHash and 0) stays raw.
+            ILconstString string = iLconstInt.getIndexedString();
+            if (string != null) {
+                return JassIm.ImCast(JassIm.ImStringVal(literalText(string, trace)), TypesHelper.imString(), TypesHelper.imInt());
+            }
+            if (iLconstInt.isErasedZero()) {
+                return JassIm.ImCast(JassIm.ImIntVal(0), JassIm.ImAnyType(), TypesHelper.imInt());
+            }
             // Old generic storage erases object references to ints. Only a direct cast carries
             // the allocator identity. Arithmetic results and ordinary ints remain literals.
             ILconstObject object = iLconstInt.getReferencedObject();

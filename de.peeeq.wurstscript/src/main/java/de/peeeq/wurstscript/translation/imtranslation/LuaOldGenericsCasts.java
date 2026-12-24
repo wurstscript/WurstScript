@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Gives every old-generics int cast a local variable operand, right before Lua translation.
+ * Gives old-generics int casts a local variable operand when needed, right before Lua translation.
  *
  * <p>The Lua backend prints a cast between {@code int} and an old-generics type parameter as a
  * short inline expression which reads its operand more than once (see
@@ -40,6 +40,12 @@ public final class LuaOldGenericsCasts {
             && (EliminateLocalTypes.isIntegerOrLocalInteger(from) || from instanceof ImClassType);
     }
 
+    /** A literal zero going into integer storage is the sentinel itself, with no operand to evaluate. */
+    public static boolean isErasedZero(ImCast cast) {
+        return cast.getExpr() instanceof ImIntVal literal && literal.getValI() == 0
+            && cast.getFromType() instanceof ImAnyType && TypesHelper.isIntType(cast.getToType());
+    }
+
     public static void transform(ImProg prog, ImTranslator translator) {
         List<ImCast> casts = new ArrayList<>();
         prog.accept(new Element.DefaultVisitor() {
@@ -47,7 +53,7 @@ public final class LuaOldGenericsCasts {
             public void visit(ImCast cast) {
                 super.visit(cast);
                 if (!(cast.getExpr() instanceof ImVarAccess) && isOldGenericsIntCast(cast)
-                    && cast.getNearestFunc() != null) {
+                    && !isErasedZero(cast) && cast.getNearestFunc() != null) {
                     casts.add(cast);
                 }
             }

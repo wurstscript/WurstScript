@@ -14,6 +14,7 @@ import de.peeeq.wurstscript.translation.imtranslation.LuaKeyedMap;
 import de.peeeq.wurstscript.translation.imtranslation.LuaMethodCallLowering;
 import de.peeeq.wurstscript.translation.imtranslation.LuaMultipleResults;
 import de.peeeq.wurstscript.translation.imtranslation.LuaNativeLowering;
+import de.peeeq.wurstscript.translation.imtranslation.LuaOldGenericsCasts;
 import de.peeeq.wurstscript.translation.imtranslation.StackTraceInjector2;
 import de.peeeq.wurstscript.types.TypesHelper;
 
@@ -105,7 +106,7 @@ public class ExprTranslation {
             }
             return reflection.translateCall(e);
         }
-        String tcFunc = tr.getTypeCastingFunctionName(e.getFunc());
+        String tcFunc = LuaTranslator.getTypeCastingFunctionName(e.getFunc());
         if (tcFunc != null && !e.getArguments().isEmpty()) {
             LuaExpr arg = e.getArguments().get(0).translateToLua(tr);
             ImType argumentType = e.getArguments().get(0).attrTyp();
@@ -746,6 +747,9 @@ public class ExprTranslation {
      * through unchanged.
      */
     public static LuaExpr translate(ImCast imCast, LuaTranslator tr) {
+        if (LuaOldGenericsCasts.isErasedZero(imCast)) {
+            return LuaAst.LuaExprVarAccess(tr.oldGenericsZero());
+        }
         LuaExpr translated = imCast.getExpr().translateToLua(tr);
         ImType fromType = imCast.getFromType();
         if (TypesHelper.isIntType(imCast.getToType())) {
