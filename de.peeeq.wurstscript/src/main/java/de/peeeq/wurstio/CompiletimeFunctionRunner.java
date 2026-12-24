@@ -1378,13 +1378,15 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                     case ILconstReal ignored -> "StoreReal";
                     case ILconstBool ignored -> "StoreBoolean";
                     case ILconstString ignored -> "StoreString";
+                    case ILconstNull ignored -> "StoreString";
                     default -> throw new CompileError(pos, "Cannot migrate gamecache entry of type "
                         + entry.value().getClass().getSimpleName());
                 };
                 String mission = literalText(entry.mission(), trace);
                 String key = literalText(entry.key(), trace);
                 String slot = path + "/" + nativeName + "/" + mission.length() + ":" + mission + "/" + key;
-                ImExpr value = constantToExpr(trace, entry.value(), null, slot);
+                ImExpr value = constantToExpr(trace, entry.value(),
+                    entry.value() instanceof ILconstNull ? TypesHelper.imString() : null, slot);
                 addCompiletimeStateInit(JassIm.ImFunctionCall(trace, findNative(nativeName, pos),
                     JassIm.ImTypeArguments(), JassIm.ImExprs(JassIm.ImVarAccess(global),
                         gameCacheKey(trace, entry.mission(), slot + "/mission"),
@@ -1414,7 +1416,6 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             for (HashtableProvider.WurstHashtable.Entry entry : entries) {
                 String slot = path + "[" + entry.parentKey().getVal() + "," + entry.childKey().getVal() + "]";
                 Object v = entry.value();
-                if (v instanceof ILconstNull) continue;
                 // Each value type has its own slot even for the same pair of numbers.
                 String keyPath = slot + "/" + v.getClass().getSimpleName();
                 ImExpr parent = constantToExpr(trace, entry.parentKey(), TypesHelper.imInt(), keyPath + "/parent");
@@ -1440,7 +1441,7 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                             child,
                             JassIm.ImRealVal(realLiteral(trace, iv.getVal()))
                     ), false, CallType.NORMAL));
-                } else if (v instanceof ILconstString iv) {
+                } else if (v instanceof ILconstString || v instanceof ILconstNull) {
                     if (saveStr == null) {
                         saveStr = findNative("SaveStr", errorPos);
                     }
@@ -1448,7 +1449,7 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                             JassIm.ImVarAccess(htVar),
                             parent,
                             child,
-                            JassIm.ImStringVal(literalText(iv, trace))
+                            constantToExpr(trace, (ILconst) v, TypesHelper.imString(), slot)
                     ), false, CallType.NORMAL));
                 } else if (v instanceof ILconstBool iv) {
                     if (saveBoolean == null) {

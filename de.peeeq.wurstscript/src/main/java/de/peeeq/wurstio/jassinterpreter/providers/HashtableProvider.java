@@ -165,13 +165,14 @@ public class HashtableProvider extends Provider {
 
     /** Measured on the 3.0.0 client: saving a null string does store it, replacing what was there,
      *  and it loads as null. It is kept as {@link ILconstNull} in the string slot. */
-    public void SaveStr(IlConstHandle ht, ILconstInt key1, ILconstInt key2, ILconst value) {
+    public ILconstBool SaveStr(IlConstHandle ht, ILconstInt key1, ILconstInt key2, ILconst value) {
         if (ht == null) {
-            return;
+            return ILconstBool.FALSE;
         }
         RemoveSavedString(ht, key1, key2);
         WurstHashtable table = (WurstHashtable) ht.getObj();
         table.save(key1, key2, value);
+        return ILconstBool.TRUE;
     }
 
     /** Measured on the 3.0.0 client: a missing string loads as null, not as "". */

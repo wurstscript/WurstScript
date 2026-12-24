@@ -18,7 +18,7 @@ public class CompiletimeHashtableTests extends WurstScriptTest {
         "@extern native LoadInteger(hashtable h, int p, int c) returns int",
         "@extern native SaveReal(hashtable h, int p, int c, real r)",
         "@extern native LoadReal(hashtable h, int p, int c) returns real",
-        "@extern native SaveStr(hashtable h, int p, int c, string s)",
+        "@extern native SaveStr(hashtable h, int p, int c, string s) returns bool",
         "@extern native LoadStr(hashtable h, int p, int c) returns string",
         "@extern native FlushChildHashtable(hashtable h, int p)",
         "@extern native FlushParentHashtable(hashtable h)",

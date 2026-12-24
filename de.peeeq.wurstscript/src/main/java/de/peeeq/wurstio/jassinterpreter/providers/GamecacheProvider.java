@@ -1,5 +1,6 @@
 package de.peeeq.wurstio.jassinterpreter.providers;
 
+import com.google.common.base.Ascii;
 import de.peeeq.wurstio.jassinterpreter.Implements;
 import de.peeeq.wurstscript.intermediatelang.*;
 import de.peeeq.wurstscript.intermediatelang.interpreter.AbstractInterpreter;
@@ -15,7 +16,13 @@ public class GamecacheProvider extends Provider {
 
     public record Entry(ILconstString mission, ILconstString key, ILconst value) {}
 
-    private record Slot(String mission, String key, Class<?> type) {}
+    // Measured on 3.0.1: both mission and key ignore ASCII case, including on flush.
+    private record Slot(String mission, String key, Class<?> type) {
+        Slot {
+            mission = Ascii.toUpperCase(mission);
+            key = Ascii.toUpperCase(key);
+        }
+    }
 
     public static final class Cache {
         private final ILconstString name;
@@ -42,13 +49,31 @@ public class GamecacheProvider extends Provider {
         return new IlConstHandle(name.getVal(), new Cache(name));
     }
 
-    @Implements(funcNames = {"StoreInteger", "StoreReal", "StoreBoolean", "StoreUnit", "StoreString" })
+    @Implements(funcNames = {"StoreInteger", "StoreReal", "StoreBoolean" })
     public void Store(IlConstHandle ht, ILconstString key1, ILconstString key2, ILconst value) {
         cache(ht).data.put(new Slot(key1.getVal(), key2.getVal(), value.getClass()), new Entry(key1, key2, value));
     }
 
+    // Measured on 3.0.1: a null string replaces the previous string and still has a slot.
+    public ILconstBool StoreString(IlConstHandle ht, ILconstString mission, ILconstString key, ILconst value) {
+        if (ht == null) {
+            return ILconstBool.FALSE;
+        }
+        cache(ht).data.put(new Slot(mission.getVal(), key.getVal(), ILconstString.class), new Entry(mission, key, value));
+        return ILconstBool.TRUE;
+    }
+
+    // Measured on 3.0.1: storing a footman returned false but populated the unit slot.
+    // A null unit returned false and left the previous slot intact.
+    public ILconstBool StoreUnit(IlConstHandle ht, ILconstString mission, ILconstString key, IlConstHandle unit) {
+        if (ht != null && unit != null) {
+            Store(ht, mission, key, unit);
+        }
+        return ILconstBool.FALSE;
+    }
+
     @Implements(funcNames = {"SyncStoredInteger", "SyncStoredReal", "SyncStoredBoolean", "SyncStoredUnit", "SyncStoredString" })
-    public void Sync(IlConstHandle ht, ILconstString key1, ILconstString key2, ILconst value) {
+    public void Sync(IlConstHandle ht, ILconstString key1, ILconstString key2) {
         // TODO not implemented
     }
 
@@ -60,8 +85,9 @@ public class GamecacheProvider extends Provider {
         return haveSaved(ht, key1, key2, ILconstReal.class) ? load(ht, key1, key2, ILconstReal.class) : new ILconstReal(0);
     }
 
-    public ILconstString GetStoredString(IlConstHandle ht, ILconstString key1, ILconstString key2) {
-        return haveSaved(ht, key1, key2, ILconstString.class) ? load(ht, key1, key2, ILconstString.class) : ILconstString.fromText("");
+    public ILconst GetStoredString(IlConstHandle ht, ILconstString key1, ILconstString key2) {
+        Entry entry = cache(ht).data.get(new Slot(key1.getVal(), key2.getVal(), ILconstString.class));
+        return entry == null ? ILconstNull.instance() : entry.value();
     }
 
     public ILconstBool GetStoredBoolean(IlConstHandle ht, ILconstString key1, ILconstString key2) {
@@ -77,7 +103,8 @@ public class GamecacheProvider extends Provider {
     }
 
     public void FlushStoredMission(IlConstHandle ht, ILconstString missionKey) {
-        cache(ht).data.keySet().removeIf(slot -> slot.mission().equalsIgnoreCase(missionKey.getVal()));
+        String mission = Ascii.toUpperCase(missionKey.getVal());
+        cache(ht).data.keySet().removeIf(slot -> slot.mission().equals(mission));
     }
 
     public void FlushStoredInteger(IlConstHandle ht, ILconstString key1, ILconstString key2) {

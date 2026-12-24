@@ -366,20 +366,25 @@ public class LuaNatives {
         }
     }
 
-    /** Stores {@code i} under the child key, creating the child table under the parent key first if needed. */
     /**
+     * Stores {@code i} under the child key, creating the child table under the parent key first if needed.
      * {@code handleType} is the tag a handle save writes with the value, null for any other save; a null handle
      * stores nothing.
      */
     private static void addHashtableSave(Iterable<String> names, String subtable, @Nullable String handleType) {
         addNative(names, f -> {
             addParams(f, "h", "p", "c", "i");
-            f.getBody().add(LuaAst.LuaLiteral(handleType == null ? "if h == nil then return end"
-                : "if h == nil or i == nil then return end"));
+            // SaveStr returns a boolean. Its null string is represented by "" on Lua.
+            boolean stringSave = subtable.equals(LuaHashtable.Values.STR.field);
+            f.getBody().add(LuaAst.LuaLiteral(stringSave ? "if h == nil then return false end"
+                : handleType == null ? "if h == nil then return end" : "if h == nil or i == nil then return end"));
             f.getBody().add(LuaAst.LuaLiteral("local t = h." + subtable));
             f.getBody().add(LuaAst.LuaLiteral("local x = t[p]"));
             f.getBody().add(LuaAst.LuaLiteral("if x == nil then x = {} t[p] = x end"));
             f.getBody().add(LuaAst.LuaLiteral("x[c] = i"));
+            if (stringSave) {
+                f.getBody().add(LuaAst.LuaLiteral("return true"));
+            }
             if (handleType != null) {
                 f.getBody().add(LuaAst.LuaLiteral("t = h.__wurst_ht_htype"));
                 f.getBody().add(LuaAst.LuaLiteral("x = t[p]"));
