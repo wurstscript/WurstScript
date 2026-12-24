@@ -43,7 +43,7 @@ public class LegacyMigrationTests extends WurstScriptTest {
                 "    if LoadInteger(plain, 1, StringHash(\"test\")) != 17",
                 "        testFail(\"ordinary hash\")",
                 "    testSuccess()");
-        assertTrue(compiledLua("migratedStringKeysAndValues").contains("__wurst_stringToIndex(\"first\")"));
+        assertTrue(compiledLua("migratedStringKeysAndValues").contains("[\"first\"]"));
     }
 
     @Test

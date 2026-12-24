@@ -165,6 +165,8 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
             long tWriteback = System.nanoTime();
             runDelayedActions();
             translator.setCompiletimeExpressionCounts(persistedExpressionCounts);
+            translator.setLuaIndexedStrings(globalState.luaIndexedStrings().stream()
+                .map(string -> literalText(string, imProg.getTrace())).toList());
             translator.setCompiletimeIntegerReferences(globalState.objectIdsRead());
             emitCompiletimeObjectAllocs();
             if (functionFlag == FunctionFlagToRun.CompiletimeFunctions) {
@@ -430,7 +432,7 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                 persistedExpressionCounts.put(root, expressionCounts.get(root));
             }
             ImExpr newExpr = constantToExpr(cte.getTrace(), value, null, expressionPaths.getOrDefault(cte, ""));
-            if(translator.isLuaTarget() && value.toString().equals("0")) {
+            if (translator.isLuaTarget() && value instanceof ILconstInt zero && zero.getVal() == 0) {
                 // convert 0 to null/nil, if the value is 0 and not a numeric type
                 ImExpr expr = cte.getExpr();
 
@@ -448,7 +450,7 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                             exprType = imArrayLikeType.getEntryType();
                         }
                     }
-                    if(exprType != null && !TypesHelper.isIntType(exprType) && !TypesHelper.isRealType(exprType)) {
+                    if (exprType != null && luaZeroIsNull(exprType, zero)) {
                         newExpr = ImHelper.nullExpr();
                     }
                 }
@@ -552,12 +554,12 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
                             ? JassIm.ImIntVal(id.getVal())
                             : constantToExpr(attrValue instanceof IlConstHandle ? var.getTrace() : trace, attrValue, null,
                                 path + "." + LuaHotReload.variableId(var) + indexes);
-                        if(translator.isLuaTarget() && value2.toString().equals("0")) {
+                        if (translator.isLuaTarget() && attrValue instanceof ILconstInt zero && zero.getVal() == 0) {
                             ImType varType = var.getType();
                             if(varType instanceof ImArrayLikeType) {
                                 varType = ((ImArrayLikeType) varType).getEntryType();
                             }
-                            if (!TypesHelper.isIntType(varType) && !TypesHelper.isRealType(varType)) {
+                            if (luaZeroIsNull(varType, zero)) {
                                 value2 = ImHelper.nullExpr();
                             }
                         }
@@ -653,17 +655,20 @@ public class CompiletimeFunctionRunner implements AutoCloseable {
         return plain.contains(".") ? plain : plain + ".";
     }
 
+    private static boolean luaZeroIsNull(ImType type, ILconstInt zero) {
+        // An erased field can hold both the number 0 and a null class reference.
+        if (type instanceof ImAnyType) {
+            return zero.isNullReference();
+        }
+        return !TypesHelper.isIntType(type) && !TypesHelper.isRealType(type);
+    }
+
     /** {@code value} as an expression; {@code path} says where it was found ({@link #globalIdentity}). */
     private ImExpr constantToExpr(Element trace, ILconst value, @Nullable ImType expectedType, String path) {
         if (value instanceof ILconstBool iLconstBool) {
             return JassIm.ImBoolVal(iLconstBool.getVal());
         } else if (value instanceof ILconstInt iLconstInt) {
-            // Replay old generic encodings through the same casts as runtime writes. A raw
-            // integer with the same numeric value (including StringHash and 0) stays raw.
-            ILconstString string = iLconstInt.getIndexedString();
-            if (string != null) {
-                return JassIm.ImCast(JassIm.ImStringVal(literalText(string, trace)), TypesHelper.imString(), TypesHelper.imInt());
-            }
+            // Only an erased numeric zero needs Lua's sentinel. An ordinary zero stays raw.
             if (iLconstInt.isErasedZero()) {
                 return JassIm.ImCast(JassIm.ImIntVal(0), JassIm.ImAnyType(), TypesHelper.imInt());
             }

@@ -130,10 +130,21 @@ class LuaPolyfillSetup {
     static void createStringIndexFunctions(LuaTranslator tr) {
         // made by the bootstrap, like the object index maps
         LuaVariable map = LuaAst.LuaVariable("__wurst_string_index_map", LuaAst.LuaNoExpr());
+        // Reserve the compile-time ids before the first runtime initializer can claim one.
+        // The entire ordered mapping is one bootstrap assignment, so a hot reload cannot
+        // silently reorder ids in a running map.
+        LuaTableFields byString = LuaAst.LuaTableFields();
+        LuaTableFields byIndex = LuaAst.LuaTableFields();
+        int count = 0;
+        for (String value : tr.imTr.luaIndexedStrings()) {
+            count++;
+            byString.add(LuaAst.LuaTableExprField(LuaAst.LuaExprStringVal(value), LuaAst.LuaExprIntVal(Integer.toString(count))));
+            byIndex.add(LuaAst.LuaTableSingleField(LuaAst.LuaExprStringVal(value)));
+        }
         tr.deferMainInit(LuaAst.LuaAssignment(LuaAst.LuaExprVarAccess(map), LuaAst.LuaTableConstructor(LuaAst.LuaTableFields(
-            LuaAst.LuaTableNamedField("counter", LuaAst.LuaExprIntVal("0")),
-            LuaAst.LuaTableNamedField("byString", LuaAst.LuaTableConstructor(LuaAst.LuaTableFields())),
-            LuaAst.LuaTableNamedField("byIndex", LuaAst.LuaTableConstructor(LuaAst.LuaTableFields()))
+            LuaAst.LuaTableNamedField("counter", LuaAst.LuaExprIntVal(Integer.toString(count))),
+            LuaAst.LuaTableNamedField("byString", LuaAst.LuaTableConstructor(byString)),
+            LuaAst.LuaTableNamedField("byIndex", LuaAst.LuaTableConstructor(byIndex))
         ))));
 
         {

@@ -37,6 +37,8 @@ public class ProgramState extends State implements AutoCloseable {
     /** The key of the one id space all classes share on Lua. */
     private static final Object SHARED_ID_SPACE = new Object();
     private boolean luaTarget;
+    private final Map<String, Integer> luaStringIndices = new HashMap<>();
+    private final List<ILconstString> luaIndexedStrings = new ArrayList<>();
     /** Whether the program read a type id; see {@link #noteTypeIdsRead}. */
     private boolean typeIdsRead;
     /** Compile-time integers may retain object/handle identities which a live allocator cannot reproduce. */
@@ -286,6 +288,23 @@ public class ProgramState extends State implements AutoCloseable {
 
     boolean isLuaTarget() {
         return luaTarget;
+    }
+
+    // Match LuaPolyfillSetup's one-based interner. Derived ints (e.g. index + 1)
+    // must use the runtime id already when the compile-time code computes them.
+    int luaStringIndex(ILconstString string) {
+        return luaStringIndices.computeIfAbsent(string.getVal(), key -> {
+            luaIndexedStrings.add(string);
+            return luaIndexedStrings.size();
+        });
+    }
+
+    ILconstString luaStringFromIndex(int id) {
+        return id > 0 && id <= luaIndexedStrings.size() ? luaIndexedStrings.get(id - 1) : ILconstString.fromText("");
+    }
+
+    public List<ILconstString> luaIndexedStrings() {
+        return List.copyOf(luaIndexedStrings);
     }
 
     public void deallocate(ILconstObject obj, ImClass clazz, Element trace) {

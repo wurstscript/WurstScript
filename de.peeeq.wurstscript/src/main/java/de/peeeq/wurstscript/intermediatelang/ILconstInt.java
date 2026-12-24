@@ -11,8 +11,7 @@ import java.util.Objects;
 public class ILconstInt extends ILconstAbstract implements ILconstNum {
 
     private final int val;
-    // Copies of an index keep its source for replay. Arithmetic produces an ordinary integer.
-    private final @Nullable ILconst indexSource;
+    private final @Nullable ILconstObject indexSource;
 
     // Both compare numerically as zero in the interpreter. Lua distinguishes them at the
     // boundary between an erased type parameter and its integer storage.
@@ -31,7 +30,7 @@ public class ILconstInt extends ILconstAbstract implements ILconstNum {
         this(intVal, null);
     }
 
-    private ILconstInt(int val, @Nullable ILconst indexSource) {
+    private ILconstInt(int val, @Nullable ILconstObject indexSource) {
         this.val = val;
         this.indexSource = indexSource;
     }
@@ -42,17 +41,8 @@ public class ILconstInt extends ILconstAbstract implements ILconstNum {
     }
 
     public @Nullable ILconstObject getReferencedObject() {
-        return indexSource instanceof ILconstObject object ? object : null;
+        return indexSource;
     }
-
-    public static ILconstInt stringIndex(int index, ILconstString string) {
-        return new ILconstInt(index, string);
-    }
-
-    public @Nullable ILconstString getIndexedString() {
-        return indexSource instanceof ILconstString string ? string : null;
-    }
-
 
     @Override
     public String print() {
