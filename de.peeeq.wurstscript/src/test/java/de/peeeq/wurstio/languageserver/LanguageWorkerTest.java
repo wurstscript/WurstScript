@@ -565,6 +565,11 @@ public class LanguageWorkerTest {
         }
 
         @Override
+        public void resolveImports(WurstGui gui) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void checkProject(WurstGui gui) {
             throw new UnsupportedOperationException("The worker builds the project in one go.");
         }

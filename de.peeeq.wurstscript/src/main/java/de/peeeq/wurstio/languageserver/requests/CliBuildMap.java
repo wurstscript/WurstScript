@@ -8,7 +8,6 @@ import de.peeeq.wurstscript.RunArgs;
 import de.peeeq.wurstscript.WLogger;
 import de.peeeq.wurstscript.attributes.CompileError;
 import de.peeeq.wurstscript.gui.WurstGui;
-import de.peeeq.wurstscript.gui.WurstGuiLogger;
 import org.eclipse.lsp4j.MessageType;
 
 import java.io.File;
@@ -75,7 +74,13 @@ public class CliBuildMap extends MapRequest {
     @Override
     protected void checkModelWithMapScript(ModelManager modelManager, WurstGui gui, RunArgs runArgs) {
         if (!modelManager.isFullyChecked(modelManager.getModel())) {
-            modelManager.checkProject(checksLikeTheModelManager(runArgs) ? gui : new WurstGuiLogger());
+            if (checksLikeTheModelManager(runArgs)) {
+                modelManager.checkProject(gui);
+            } else {
+                // A strict precheck rejects the shipped pre-1.24 Blizzard.j before the legacy
+                // compiler can validate it. Load imports here and leave validation to compileMap.
+                modelManager.resolveImports(gui);
+            }
         }
         if (modelManager.hasErrors()) {
             throw new ModelHasErrors(modelManager);

@@ -254,6 +254,20 @@ public class CliBuildMapTests {
             "the warning of the parser is reported once: " + gui.getWarningList());
     }
 
+    @Test
+    public void legacyBuildChecksTheImportedModelWithLegacyRules() throws Exception {
+        File configured = projectWithWarnings("./temp/testProject_cli_legacy_return/");
+        File root = configured.getParentFile();
+        Files.writeString(new File(root, "wurst/legacy.j").toPath(),
+            "function legacy takes nothing returns integer\n    return 1.5\nendfunction\n");
+        ModelManagerImpl manager = new ModelManagerImpl(root, new BufferManager());
+        manager.loadProject();
+        WurstGuiCliImpl gui = new WurstGuiCliImpl();
+        new CheckingCliBuildMap(root, List.of("-legacyJassChecks"), gui).compile(manager, configured);
+        assertEquals(gui.getErrorCount(), 0, gui.getErrorList().toString());
+        assertFalse(manager.isFullyChecked(manager.getModel()));
+    }
+
     private static final class CountingModelManager extends ModelManagerImpl {
         private int checks = 0;
 

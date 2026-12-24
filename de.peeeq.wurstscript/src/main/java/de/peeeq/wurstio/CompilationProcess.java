@@ -184,7 +184,9 @@ public class CompilationProcess {
     }
 
     public static void runTests(WurstGui gui, WurstCompilerJassImpl compiler, RunArgs runArgs) {
-        ImTranslator translator = compiler.getImTranslator();
+        // Tests evaluate and replace compiletime expressions. The following build needs the
+        // original expressions and its own interpreter state, even in a single CLI invocation.
+        ImTranslator translator = compiler.getImTranslator().forkForTests();
         PrintStream out = System.out;
         // tests
         gui.sendProgress("Running tests");
@@ -197,7 +199,7 @@ public class CompilationProcess {
                 out.print(message);
             }
         };
-        runTests.runTests(translator, compiler.getImProg(), Optional.empty(), Optional.empty());
+        runTests.runTests(translator, translator.getImProg(), Optional.empty(), Optional.empty());
 
         for (RunTests.TestFailure e : runTests.getFailTests()) {
             gui.sendError(new CompileError(e.getFunction(), e.getMessage()));

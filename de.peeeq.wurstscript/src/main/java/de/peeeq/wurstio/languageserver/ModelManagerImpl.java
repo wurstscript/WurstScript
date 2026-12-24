@@ -930,7 +930,8 @@ public class ModelManagerImpl implements ModelManager {
         return new File(projectPath, "_build");
     }
 
-    private void resolveImports(WurstGui gui) {
+    @Override
+    public void resolveImports(WurstGui gui) {
         WurstCompilerJassImpl comp = getCompiler(gui);
         try {
             WurstModel m = model;
