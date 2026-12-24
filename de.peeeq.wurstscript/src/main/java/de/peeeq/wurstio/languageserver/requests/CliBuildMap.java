@@ -74,7 +74,7 @@ public class CliBuildMap extends MapRequest {
     @Override
     protected void checkModelWithMapScript(ModelManager modelManager, WurstGui gui, RunArgs runArgs) {
         if (!modelManager.isFullyChecked(modelManager.getModel())) {
-            if (checksLikeTheModelManager(runArgs)) {
+            if (checksLikeTheModelManager(modelManager, runArgs)) {
                 modelManager.checkProject(gui);
             } else {
                 // A strict precheck rejects the shipped pre-1.24 Blizzard.j before the legacy

@@ -73,7 +73,16 @@ public interface ModelManager {
      */
     void checkProject(WurstGui gui);
 
-    /** Load imported libraries without certifying the model under the editor's strict rules. */
+    /** The Jass return-type rules used to validate the managed model. */
+    default boolean usesLegacyJassTypeChecks() {
+        return false;
+    }
+
+    /** Recheck stale diagnostics before a request can reject the model after a patch change. */
+    default void refreshValidationSettings() {
+    }
+
+    /** Load imported libraries without certifying the model under the editor's rules. */
     void resolveImports(WurstGui gui);
 
     /**
