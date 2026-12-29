@@ -78,7 +78,7 @@ public class ExtendedJurstLexer implements TokenSource {
 
         Token eof_local = eof;
         if (eof_local != null) {
-            return makeToken(JurstParser.EOF, "$EOF", eof_local.getStartIndex(), eof_local.getStopIndex());
+            return makeToken(JurstParser.EOF, eof_local.getStartIndex(), eof_local.getStopIndex());
         }
 
 
@@ -103,7 +103,7 @@ public class ExtendedJurstLexer implements TokenSource {
                         || token.getType() == JurstParser.SCOPE) {
                     isWurst = true;
                 } else if (isWurstOnlyKeyword(token)) {
-                    token = makeToken(JurstParser.ID, token.getText(), token.getStartIndex(), token.getStopIndex());
+                    token = makeToken(JurstParser.ID, token.getStartIndex(), token.getStopIndex());
                     assert token != null;
                 } else if (token.getType() == JurstParser.HOTDOC_COMMENT) {
                     continue;
@@ -120,11 +120,11 @@ public class ExtendedJurstLexer implements TokenSource {
                 eof = token;
                 if (isWurst) {
                     // if inside wurst, add a closing 'endpackage' and a newline
-                    nextTokens.add(makeToken(JurstParser.ENDPACKAGE, "endpackage", token.getStartIndex(), token.getStopIndex()));
-                    nextTokens.add(makeToken(JurstParser.NL, "$NL", token.getStartIndex(), token.getStopIndex()));
+                    nextTokens.add(makeToken(JurstParser.ENDPACKAGE, token.getStartIndex(), token.getStopIndex()));
+                    nextTokens.add(makeToken(JurstParser.NL, token.getStartIndex(), token.getStopIndex()));
                 }
                 // add a single newline
-                return makeToken(JurstParser.NL, "$NL", token.getStartIndex(), token.getStopIndex());
+                return makeToken(JurstParser.NL, token.getStartIndex(), token.getStopIndex());
             }
 
             if (token.getType() == JurstParser.ID
@@ -246,11 +246,8 @@ public class ExtendedJurstLexer implements TokenSource {
     }
 
 
-    private Token makeToken(int type, String text, int start, int stop) {
-        Pair<TokenSource, CharStream> source = sourcePair;
-        int channel = 0;
-        CommonToken t = new CommonToken(source, type, channel, start, stop);
-        return t;
+    private Token makeToken(int type, int start, int stop) {
+        return new CommonToken(sourcePair, type, Token.DEFAULT_CHANNEL, start, stop);
     }
 
     @Override

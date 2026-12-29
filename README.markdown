@@ -1,86 +1,52 @@
 # WurstScript
 
-Wurstscript is a delicious programming language which compiles to Jass or Lua code that is used to power WarCraft III maps.
+WurstScript compiles to Jass or Lua for Warcraft III maps.
 
 [![Build](https://github.com/wurstscript/WurstScript/actions/workflows/build.yml/badge.svg)](https://github.com/wurstscript/WurstScript/actions/workflows/build.yml)
-[![GitHub issues](https://img.shields.io/github/issues/wurstscript/WurstScript.svg)]()
-[![GitHub pull requests](https://img.shields.io/github/issues-pr/wurstscript/WurstScript.svg)]()
+[![GitHub issues](https://img.shields.io/github/issues/wurstscript/WurstScript.svg)](https://github.com/wurstscript/WurstScript/issues)
+[![GitHub pull requests](https://img.shields.io/github/issues-pr/wurstscript/WurstScript.svg)](https://github.com/wurstscript/WurstScript/pulls)
 [![Coverage Status](https://coveralls.io/repos/github/wurstscript/WurstScript/badge.svg?branch=master)](https://coveralls.io/github/wurstscript/WurstScript?branch=master)
 
+## Make a map
 
-## User Documentation
+Follow the [setup guide](https://wurstscript.github.io/start.html) to install WurstScript and create a project.
+The standard setup includes a Java runtime. See the [language manual](https://wurstscript.github.io/manual.html)
+for examples or ask for help on [Discord](https://discord.gg/mSHZpWcadz).
 
-Using WurstScript to build a map is easy! Check out the [Setup Guide](https://wurstscript.github.io/start.html) on how to get started.
-For users, installation is automated and intended to work out of the box via the official setup.
-For a formal description of all language features, visit the [Manual](https://wurstscript.github.io/manual.html).
+## Report a bug
 
-Consider joining the WurstScript community on [Discord](https://discord.gg/mSHZpWcadz).
+[Open an issue](https://github.com/wurstscript/WurstScript/issues/new/choose) with a small example,
+the steps to reproduce the problem, and what you expected to happen. Include the compiler version
+and whether you targeted Jass or Lua. The compiler and language server write logs to
+`~/.wurst/logs`. Review the relevant entries for private information before sharing them.
 
+## Work on the compiler
 
-##  Reporting Bugs
+Read the [contribution guide](CONTRIBUTING.md) and open [de.peeeq.wurstscript](de.peeeq.wurstscript)
+as a Gradle project in your IDE. Compiler development requires **JDK 27**.
+The Gradle wrapper downloads the project's Gradle version on first use.
 
-Please report any bugs your encounter with our [Issue Tracker](https://github.com/wurstscript/WurstScript/issues).
-Include as much information as possible, ideally with logs.
-Logfiles are located in your home folder under `~/.wurst/logs`.
-Find the last modified file and pastebin it's contents.
+From `de.peeeq.wurstscript`, run a focused test while iterating on a change.
 
-## Contributing
-
-See https://github.com/wurstscript/WurstScript/blob/master/CONTRIBUTING.md
-
-## System Overview
-
-This repository contains the following sub-projects:
-
-- de.peeeq.wurstscript
-	- The core wurstscript compiler and directly related tools
-- HelperScripts
-	- Generators for the compiler's game-data resources and the stdlib's ability wrappers, see [HelperScripts/GAMEDATA.md](HelperScripts/GAMEDATA.md)
-
-IDE support is provided via a VSCode plugin: https://github.com/wurstscript/wurst4vscode
-
-The source for the wurstscript website can be found here: https://github.com/wurstscript/wurstscript.github.io
-
-## Compiler Build Process
-
-For **contributing/developing the compiler**, Java 27 is required.  
-End users normally do not need to install/configure Java manually for the standard Wurst setup flow.
-
-Clone the repository and open the `de.peeeq.wurstscript` folder which contains the compiler project.
-
-### Using Gradle
-
-Use the gradle wrapper to run required tasks, it will download gradle automatically. Replace `[task_name]` with the desired task.
-
-```bash
-.\gradlew [task_name]
+```sh
+./gradlew test --tests tests.wurstscript.tests.ParserTests
 ```
 
-#### Examples 
+On Windows, use `.\gradlew.bat` in place of `./gradlew`.
 
-To update the local compiler installation used by vscode run
+| Gradle task | Result |
+| --- | --- |
+| `test` | Run the full compiler test suite. |
+| `shadowJar` | Build the compiler jar without installing it. |
+| `make_for_userdir` | Replace your local compiler under `~/.wurst/wurst-compiler` and remove the legacy compiler jar. |
+| `packageSlimCompilerDist` | Package the compiler, runtime and command-line launchers for the current platform. |
 
-```bash
-.\gradlew make_for_userdir
-```
+For a release, see the [release guide](docs/RELEASING.md), [version file](de.peeeq.wurstscript/version.txt)
+and [release workflow](https://github.com/wurstscript/WurstScript/actions/workflows/release.yml).
+Published packages are on [GitHub Releases](https://github.com/wurstscript/WurstScript/releases).
 
-For building the release packages (compiler jar, bundled runtime and the `wurstscript`/`grill` launchers) see the tasks in **deploy.gradle**
+## Related projects
 
-```bash
-.\gradlew packageSlimCompilerDist
-```
-
-
-### Import into IDE
-
-You can import the compiler project into any IDE that provides a gradle plugin.
-For IntelliJ IDEA, you can simply execute `./gradlew openIdea`.
-To run the test suite, execute `./gradlew test` in `de.peeeq.wurstscript`.
-
-### Publishing a new release
-
-Releases are published via GitHub workflows and GitHub Releases:
-- Workflow: https://github.com/wurstscript/WurstScript/actions/workflows/release.yml
-- Releases: https://github.com/wurstscript/WurstScript/releases
-
-The version string is in [version.txt](de.peeeq.wurstscript/version.txt); see [docs/RELEASING.md](docs/RELEASING.md).
+- [HelperScripts](HelperScripts/GAMEDATA.md) generates the compiler's game data and the standard library's ability wrappers.
+- [wurst4vscode](https://github.com/wurstscript/wurst4vscode) provides the VS Code extension.
+- [wurstscript.github.io](https://github.com/wurstscript/wurstscript.github.io) hosts the website and manual.

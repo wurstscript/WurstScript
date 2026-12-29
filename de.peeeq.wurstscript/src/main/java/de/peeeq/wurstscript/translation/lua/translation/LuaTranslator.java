@@ -29,6 +29,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static de.peeeq.wurstscript.translation.imtranslation.LuaDispatchPreparation.sourceSemanticName;
 import static de.peeeq.wurstscript.translation.lua.translation.ExprTranslation.WURST_CLASS_NAME;
 import static de.peeeq.wurstscript.translation.lua.translation.ExprTranslation.WURST_SUPERTYPES;
 
@@ -3040,28 +3041,6 @@ public class LuaTranslator {
     private String dispatchGroupKey(ImMethod method) {
         String key = method.getLuaDispatchGroupKey();
         return key == null || key.isEmpty() ? methodSortKey(method) : key;
-    }
-
-    private String sourceSemanticName(ImMethod method) {
-        if (method == null) {
-            return "";
-        }
-        de.peeeq.wurstscript.ast.Element trace = method.attrTrace();
-        if (trace instanceof FuncDef funcDef) {
-            return funcDef.getName();
-        }
-        if (trace instanceof AstElementWithFuncName withFuncName) {
-            return withFuncName.getFuncNameId().getName();
-        }
-        if (method.getImplementation() != null) {
-            String implementationName = method.getImplementation().getName();
-            int firstUnderscore = implementationName.indexOf('_');
-            if (firstUnderscore > 0) {
-                return implementationName.substring(0, firstUnderscore);
-            }
-            return implementationName;
-        }
-        return "";
     }
 
     private String classSortKey(ImClass c) {

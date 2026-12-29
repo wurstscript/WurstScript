@@ -7,7 +7,6 @@ import de.peeeq.wurstscript.types.WurstType;
 import org.eclipse.jdt.annotation.Nullable;
 
 import java.util.List;
-import java.util.stream.Stream;
 
 
 public abstract class DefLink extends NameLink {
@@ -38,14 +37,6 @@ public abstract class DefLink extends NameLink {
             return moduleDef.attrTyp();
         }
         return null;
-    }
-
-
-    protected static Stream<TypeParamDef> typeParams(Element scope) {
-        if (scope instanceof AstElementWithTypeParameters astElementWithTypeParameters) {
-            return astElementWithTypeParameters.getTypeParameters().stream();
-        }
-        return Stream.of();
     }
 
     public @Nullable WurstType getReceiverType() {

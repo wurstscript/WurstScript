@@ -1,14 +1,13 @@
 # Contributing
 
-Found a code issue to fix, improvement to make or feature to add?
-Great! We gladly welcome all contributions to any of the Wurst products!
+We welcome fixes, features and documentation improvements across the WurstScript projects.
 
-However it is highly recommended to **contact us prior to starting your contribution** 
-to prevent any issues from coming up later due to missing communication beforehand.
-Pull Requests are amazing, but if they don't meet our expectations and conventions, 
-it might take a long time until they get merged, if at all.
+Before starting a larger change, describe the problem and your proposed solution in the
+[issue tracker](https://github.com/wurstscript/WurstScript/issues) or on
+[Discord](https://discord.gg/mSHZpWcadz). This gives maintainers a chance to flag
+related work and discuss the approach with you.
 
-Thus it should be your goal to make as small and encapsulated PRs as possible, mainly focusing on one specific issue or feature.
-The smaller the PR, the faster it can be reviewed and finally merged.
-
-Feel free to use our [Issue Tracker](https://github.com/wurstscript/WurstScript/issues) or drop by our [Discord](https://discord.gg/mSHZpWcadz).
+Keep each pull request focused on one issue or feature. For a compiler fix, include a small
+test that reproduces the problem and run the affected test classes. Describe what changed
+and how you verified it. See the [compiler build instructions](README.markdown#work-on-the-compiler)
+for the required JDK and Gradle commands.

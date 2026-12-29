@@ -494,18 +494,11 @@ public class ILInterpreter implements AbstractInterpreter, AutoCloseable {
 
     @SuppressWarnings("null")
     static ILconst adjustTypeOfConstant(@Nullable ILconst retVal, ImType expectedType) {
-        if (retVal instanceof ILconstInt && isTypeReal(expectedType)) {
+        if (retVal instanceof ILconstInt && TypesHelper.isRealType(expectedType)) {
             ILconstInt retValI = (ILconstInt) retVal;
             retVal = new ILconstReal(retValI.getVal());
         }
         return retVal;
-    }
-
-    private static boolean isTypeReal(ImType t) {
-        if (t instanceof ImSimpleType st) {
-            return st.getTypename().equals("real");
-        }
-        return false;
     }
 
 

@@ -111,7 +111,7 @@ public class ExtendedWurstLexer implements TokenSource {
 
         Token l_eof = eof;
         if (l_eof != null) {
-            return makeToken(WurstParser.EOF, "$EOF", l_eof.getStartIndex(), l_eof.getStopIndex());
+            return makeToken(WurstParser.EOF, l_eof.getStartIndex(), l_eof.getStopIndex());
         }
 
 
@@ -131,7 +131,7 @@ public class ExtendedWurstLexer implements TokenSource {
 
             if (isWurst) {
                 if (isJassOnlyKeyword(token1)) {
-                    token1 = makeToken(WurstParser.ID, token1.getText(), token1.getStartIndex(), token1.getStopIndex());
+                    token1 = makeToken(WurstParser.ID, token1.getStartIndex(), token1.getStopIndex());
                     assert token1 != null;
                 } else if (token1.getType() == WurstParser.ENDPACKAGE) {
                     handleIndent(0, token1, token1.getStartIndex(), token1.getStopIndex(), token1);
@@ -141,7 +141,7 @@ public class ExtendedWurstLexer implements TokenSource {
                 if (token1.getType() == WurstParser.PACKAGE) {
                     isWurst = true;
                 } else if (isWurstOnlyKeyword(token1)) {
-                    token1 = makeToken(WurstParser.ID, token1.getText(), token1.getStartIndex(), token1.getStopIndex());
+                    token1 = makeToken(WurstParser.ID, token1.getStartIndex(), token1.getStopIndex());
                     assert token1 != null;
                 } else if (token1.getType() == WurstParser.HOTDOC_COMMENT) {
                     continue;
@@ -168,13 +168,13 @@ public class ExtendedWurstLexer implements TokenSource {
                 eof = token;
                 if (isWurst) {
                     // if inside wurst, add a closing 'endpackage' and a newline
-                    nextTokens.add(makeToken(WurstParser.ENDPACKAGE, "endpackage", token.getStartIndex(), token.getStopIndex()));
-                    nextTokens.add(makeToken(WurstParser.NL, "$NL", token.getStartIndex(), token.getStopIndex()));
+                    nextTokens.add(makeToken(WurstParser.ENDPACKAGE, token.getStartIndex(), token.getStopIndex()));
+                    nextTokens.add(makeToken(WurstParser.NL, token.getStartIndex(), token.getStopIndex()));
                 }
 
                 lineOffsets.set(token.getLine(), token.getStopIndex() + 1);
                 // add a single newline
-                return makeToken(WurstParser.NL, "$NL", token.getStartIndex(), token.getStopIndex());
+                return makeToken(WurstParser.NL, token.getStartIndex(), token.getStopIndex());
             }
 
 
@@ -327,11 +327,11 @@ public class ExtendedWurstLexer implements TokenSource {
 
 
             indentationLevels.push(n);
-            nextTokens.add(makeToken(WurstParser.STARTBLOCK, "$begin", start, stop));
+            nextTokens.add(makeToken(WurstParser.STARTBLOCK, start, stop));
         } else {
             while (n < indentationLevels.peek()) {
                 indentationLevels.pop();
-                nextTokens.add(makeToken(WurstParser.ENDBLOCK, "$end", endBlockToken.getStartIndex(), endBlockToken.getStartIndex()));
+                nextTokens.add(makeToken(WurstParser.ENDBLOCK, endBlockToken.getStartIndex(), endBlockToken.getStartIndex()));
             }
             Integer expectedIndentation = indentationLevels.peek();
             if (n != expectedIndentation) {
@@ -400,11 +400,8 @@ public class ExtendedWurstLexer implements TokenSource {
     }
 
 
-    private Token makeToken(int type, String text, int start, int stop) {
-        Pair<TokenSource, CharStream> source = sourcePair;
-        int channel = 0;
-        CommonToken t = new CommonToken(source, type, channel, start, stop);
-        return t;
+    private Token makeToken(int type, int start, int stop) {
+        return new CommonToken(sourcePair, type, Token.DEFAULT_CHANNEL, start, stop);
     }
 
     @Override

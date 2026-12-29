@@ -12,16 +12,16 @@ Median host publication/comparison: **7.01 s**, nearest-rank p95 **11.20 s**.
 
 | Commit | Payload | Functions | Warnings | Host seconds |
 |---|---|---:|---:|---:|
-| [39d76132](https://github.com/Frotty/wurst-castle-fight/commit/39d76132cf37ad6d6e0155a2153c21e14188af4a) | restart | — | — | 11.20 |
+| [39d76132](https://github.com/Frotty/wurst-castle-fight/commit/39d76132cf37ad6d6e0155a2153c21e14188af4a) | restart | N/A | N/A | 11.20 |
 | [aac323bc](https://github.com/Frotty/wurst-castle-fight/commit/aac323bcc3e9d454976aca20153405aa72389535) | accepted | 1 | 0 | 7.27 |
 | [da656f81](https://github.com/Frotty/wurst-castle-fight/commit/da656f819f08e363c96960d983dd52c006bbaa33) | accepted | 75 | 2 | 6.39 |
 | [fa8613ae](https://github.com/Frotty/wurst-castle-fight/commit/fa8613aeb515a7b1da5021734f9895ffae5f5528) | accepted | 123 | 3 | 9.07 |
 | [dc182ff1](https://github.com/Frotty/wurst-castle-fight/commit/dc182ff158bd3d1fdac20ad2ceb50e54f4e92e03) | accepted | 200 | 3 | 6.96 |
 | [908c77ee](https://github.com/Frotty/wurst-castle-fight/commit/908c77ee032c8f41d663998d9d27c4607b272de5) | accepted | 62 | 1 | 7.06 |
-| [fc2ccf5f](https://github.com/Frotty/wurst-castle-fight/commit/fc2ccf5fe7499c298b6579b2aa97a3e00cc61c40) | restart | — | — | 6.91 |
-| [190e3ff8](https://github.com/Frotty/wurst-castle-fight/commit/190e3ff8b7d1445e5d9352409d005ff0727865e5) | restart | — | — | 7.06 |
+| [fc2ccf5f](https://github.com/Frotty/wurst-castle-fight/commit/fc2ccf5fe7499c298b6579b2aa97a3e00cc61c40) | restart | N/A | N/A | 6.91 |
+| [190e3ff8](https://github.com/Frotty/wurst-castle-fight/commit/190e3ff8b7d1445e5d9352409d005ff0727865e5) | restart | N/A | N/A | 7.06 |
 | [91882f2b](https://github.com/Frotty/wurst-castle-fight/commit/91882f2b88173544d961c0179260bdee414cb8ba) | accepted | 6 | 0 | 6.50 |
-| [15d728e0](https://github.com/Frotty/wurst-castle-fight/commit/15d728e063297b976f6416a877efd8adac7ca571) | restart | — | — | 7.17 |
+| [15d728e0](https://github.com/Frotty/wurst-castle-fight/commit/15d728e063297b976f6416a877efd8adac7ca571) | restart | N/A | N/A | 7.17 |
 | [261635f5](https://github.com/Frotty/wurst-castle-fight/commit/261635f54966008ad0c448c8c266ab864d8bf0fd) | accepted | 46 | 1 | 6.89 |
 | [687ecd23](https://github.com/Frotty/wurst-castle-fight/commit/687ecd231dfd77aa34e44acd54af1eb2ab50be64) | accepted | 8 | 0 | 6.44 |
 
@@ -128,7 +128,7 @@ matched independent fresh Lua and manifests and produced one-function payloads.
 | Castle Fight sync threshold | 9.71 s | 6.37 s | 34.4% | 7.44 → 4.33 s |
 | Zombie Defense rock probability | 5.82 s | 4.89 s | 15.9% | 3.99 → 3.05 s |
 
-Total ranges were 9.29–9.77 s / 6.35–6.44 s on Castle Fight and 5.39–6.06 s / 4.66–6.32 s on Zombie Defense
+Total ranges were 9.29 to 9.77 s / 6.35 to 6.44 s on Castle Fight and 5.39 to 6.06 s / 4.66 to 6.32 s on Zombie Defense
 (previous / new). Zombie Defense's ranges overlap and one new trial exceeded the previous median. Three trials
 show a local median gain, not a p95 guarantee. Editor queueing and game application remain excluded.
 

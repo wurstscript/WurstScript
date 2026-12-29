@@ -80,12 +80,7 @@ public final class LuaKeyedTable {
      * that does nothing on every clear and every destroy.
      */
     public static boolean isDestroy(ImFunction f) {
-        FuncDef fd = IntrinsicDeclarations.packageIntrinsic(f);
-        return fd != null
-            && DESTROY.equals(fd.getName())
-            && f.getParameters().size() == 1
-            && TypesHelper.isIntType(f.getParameters().get(0).getType())
-            && f.getReturnType() instanceof ImVoid;
+        return IntrinsicDeclarations.isKeyedDestroy(f, DESTROY);
     }
 
     /**

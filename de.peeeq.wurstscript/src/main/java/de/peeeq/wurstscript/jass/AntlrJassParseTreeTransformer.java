@@ -7,12 +7,11 @@ import de.peeeq.wurstscript.ast.*;
 import de.peeeq.wurstscript.attributes.CompilationUnitInfo;
 import de.peeeq.wurstscript.attributes.CompileError;
 import de.peeeq.wurstscript.attributes.ErrorHandler;
+import de.peeeq.wurstscript.parser.MissingExpressionPosition;
 import de.peeeq.wurstscript.parser.WPos;
 import de.peeeq.wurstscript.utils.LineOffsets;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
-import org.antlr.v4.runtime.tree.ParseTree;
-import org.antlr.v4.runtime.tree.TerminalNode;
 import org.eclipse.jdt.annotation.Nullable;
 
 import java.util.List;
@@ -285,69 +284,9 @@ public class AntlrJassParseTreeTransformer {
                     transformExpr(e.right));
         }
 
-        ParseTree left = getLeftParseTree(e);
-        if (left != null) {
-            source = source.withLeftPos(1 + stopPos(left));
-        }
-        ParseTree right = getRightParseTree(e);
-        if (right != null) {
-            source = source.withRightPos(beginPos(right));
-        }
-        return Ast.ExprEmpty(source);
+        return Ast.ExprEmpty(MissingExpressionPosition.betweenNeighbors(e, source));
     }
 
-
-    private int beginPos(ParseTree left) {
-        if (left instanceof ParserRuleContext left2) {
-            return left2.getStart().getStartIndex();
-        } else if (left instanceof TerminalNode left2) {
-            return left2.getSymbol().getStartIndex();
-        }
-        throw new Error("unhandled case: " + left.getClass() + "  // " + left);
-    }
-
-    private int stopPos(ParseTree left) {
-        if (left instanceof ParserRuleContext left2) {
-            return left2.getStop().getStopIndex();
-        } else if (left instanceof TerminalNode left2) {
-            return left2.getSymbol().getStopIndex();
-        }
-        throw new Error("unhandled case: " + left.getClass() + "  // " + left);
-    }
-
-    private @Nullable ParseTree getLeftParseTree(@Nullable ParserRuleContext e) {
-        if (e == null || e.getParent() == null) {
-            return null;
-        }
-        ParserRuleContext parent = e.getParent();
-        for (int i = 0; i < parent.getChildCount(); i++) {
-            if (parent.getChild(i) == e) {
-                if (i > 0) {
-                    return parent.getChild(i - 1);
-                } else {
-                    return getLeftParseTree(parent);
-                }
-            }
-        }
-        return null;
-    }
-
-    private @Nullable ParseTree getRightParseTree(@Nullable ParserRuleContext e) {
-        if (e == null || e.getParent() == null) {
-            return null;
-        }
-        ParserRuleContext parent = e.getParent();
-        for (int i = 0; i < parent.getChildCount(); i++) {
-            if (parent.getChild(i) == e) {
-                if (i < parent.getChildCount() - 1) {
-                    return parent.getChild(i + 1);
-                } else {
-                    return getRightParseTree(parent);
-                }
-            }
-        }
-        return null;
-    }
 
     private WurstOperator transformOp(Token op) {
         switch (op.getType()) {

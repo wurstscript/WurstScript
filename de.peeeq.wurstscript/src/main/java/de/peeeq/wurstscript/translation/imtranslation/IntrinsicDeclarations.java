@@ -5,6 +5,8 @@ import de.peeeq.wurstscript.ast.FuncDef;
 import de.peeeq.wurstscript.ast.WPackage;
 import de.peeeq.wurstscript.ast.WParameters;
 import de.peeeq.wurstscript.jassIm.ImFunction;
+import de.peeeq.wurstscript.jassIm.ImVoid;
+import de.peeeq.wurstscript.types.TypesHelper;
 
 /**
  * What an intrinsic declaration has to be before a lowering may take it over by name: an annotated
@@ -44,6 +46,16 @@ final class IntrinsicDeclarations {
             return fd;
         }
         return null;
+    }
+
+    /** Both keyed containers are destroyed through a single integer handle. */
+    static boolean isKeyedDestroy(ImFunction f, String name) {
+        FuncDef fd = packageIntrinsic(f);
+        return fd != null
+            && name.equals(fd.getName())
+            && f.getParameters().size() == 1
+            && TypesHelper.isIntType(f.getParameters().get(0).getType())
+            && f.getReturnType() instanceof ImVoid;
     }
 
     /** The source name of {@code f} if it is a compiler intrinsic declaration, else null. */

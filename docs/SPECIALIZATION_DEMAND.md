@@ -62,7 +62,7 @@ positive paired savings:
 | Zombie Defense | 361 / 295 ms | **26 ms / 8.8%** | **135 ms / 6.0%**, faster 6/9 |
 
 Paired savings are medians of within-round differences, not differences between the two medians.
-Castle specialization saves 368–1,459 ms across pairs; Zombie ranges from losing 118 ms to saving
+Castle specialization saves 368 to 1,459 ms across pairs. Zombie ranges from losing 118 ms to saving
 279 ms. Whole-request ranges are +477 to +2,539 ms and -377 to +761 ms, respectively. Movement in
 untouched phases and GC/JIT/host variability means the whole-request percentage is an observation,
 not an exact causal estimate. The phase measurements and work counts are stronger evidence.

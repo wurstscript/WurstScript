@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
+import static de.peeeq.wurstio.jassinterpreter.providers.DestructableProvider.destructableOrNull;
+
 public class UnitProvider extends Provider {
     private static final Map<String, Integer> ORDER_IDS = new LinkedHashMap<>();
     private static final int LOCUST_ABILITY_ID = 0x416c6f63; // 'Aloc'
@@ -1097,13 +1099,6 @@ public class UnitProvider extends Provider {
     private LocationMock locationOrNull(IlConstHandle location) {
         if (location == null || !(location.getObj() instanceof LocationMock)) return null;
         return (LocationMock) location.getObj();
-    }
-
-    private DestructableMock destructableOrNull(IlConstHandle destructable) {
-        if (destructable == null || !(destructable.getObj() instanceof DestructableMock)) {
-            return null;
-        }
-        return (DestructableMock) destructable.getObj();
     }
 
     private ItemMock itemOrNull(IlConstHandle item) {

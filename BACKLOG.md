@@ -281,10 +281,10 @@ Notes; finished-work narrative does not.
   in isolated Castle Fight and Zombie Defense copies (`docs/RUNMAP_PERFORMANCE.md`); this does not include payload
   diff/delivery. Keeping generic demand, reachability, slot bindings and Lua emission between reloads remains open.
   Hot-run staging now hashes the manifest while streaming it to a temporary file. On the 101 MB Castle Fight
-  baseline, warmed staging allocated 6–7 MB per run instead of 1.72 GB across three runs per build on Windows.
+  baseline, warmed staging allocated 6 to 7 MB per run instead of 1.72 GB across three runs per build on Windows.
   The staged bytes and SHA-256 filename matched the existing baseline.
   The compiler-to-CLI handoff also streams `manifest.json` and atomically replaces it once complete.
-  On the same fixture, warmed allocation fell from 1.31 GB to 1.2–1.4 MB across three writes per build,
+  On the same fixture, warmed allocation fell from 1.31 GB to 1.2 to 1.4 MB across three writes per build,
   with identical output bytes.
   Concrete design and staged acceptance gates: [`docs/INCREMENTAL_BACKEND.md`](docs/INCREMENTAL_BACKEND.md).
   The first scalar-function ownership/lowering/emission slice now proves zero graph-copy nodes and one lowered/emitted
@@ -319,7 +319,7 @@ Notes; finished-work narrative does not.
   across three reads per build on Windows. The decoded manifests were equal in the same JVM.
   Preload delivery now encodes chunks directly to the temporary file before the atomic rename.
   A recorded 856 KB Castle Fight payload stayed byte-identical and allocated 2 MB per write
-  instead of 10.6–11 MB in the in-memory encoding and write path on Windows.
+  instead of 10.6 to 11 MB in the in-memory encoding and write path on Windows.
 
 - **Audit the remaining Lua emission for waste.** The Lua backend began as "make Lua mode usable", and
   recent fixes (`git log --grep "Lua"`) keep finding helper calls, allocations and dead bindings that

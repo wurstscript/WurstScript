@@ -780,11 +780,7 @@ public class PrettyPrinter {
     }
 
     public static void jassPrettyPrint(StmtReturn e, Spacer spacer, StringBuilder sb, int indent) {
-        printIndent(sb, indent);
-        sb.append("return");
-        spacer.addSpace(sb);
-        e.getReturnedObj().prettyPrint(spacer, sb, indent);
-        sb.append("\n");
+        prettyPrint(e, spacer, sb, indent);
     }
 
     public static void jassPrettyPrint(StmtIf e, Spacer spacer, StringBuilder sb, int indent) {
