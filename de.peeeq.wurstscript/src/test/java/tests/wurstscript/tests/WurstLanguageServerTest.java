@@ -1,18 +1,5 @@
 package tests.wurstscript.tests;
 
-import com.google.common.collect.ImmutableMap;
-import de.peeeq.wurstio.WurstCompilerJassImpl;
-import de.peeeq.wurstscript.RunArgs;
-import de.peeeq.wurstscript.ast.WurstModel;
-import de.peeeq.wurstscript.gui.WurstGui;
-import de.peeeq.wurstscript.gui.WurstGuiLogger;
-
-import java.util.Collections;
-import java.util.Map;
-
-/**
- *
- */
 public class WurstLanguageServerTest extends WurstScriptTest {
     protected CompletionTestData input(String... lines) {
         return input(true, lines);
@@ -29,7 +16,7 @@ public class WurstLanguageServerTest extends WurstScriptTest {
             if (cursorIndex >= 0) {
                 completionLine = lineNr;
                 completionColumn = cursorIndex + 1;
-                buffer.append(line.replaceFirst("\\|", ""));
+                buffer.append(line, 0, cursorIndex).append(line, cursorIndex + 1, line.length());
             } else {
                 buffer.append(line);
             }
@@ -41,20 +28,10 @@ public class WurstLanguageServerTest extends WurstScriptTest {
         return new CompletionTestData(buffer.toString(), completionLine - 1, completionColumn - 1);
     }
 
-    private WurstModel compile(String... lines) {
-        String input = String.join("\n", lines);
-        WurstGui gui = new WurstGuiLogger();
-        RunArgs runArgs = new RunArgs();
-        WurstCompilerJassImpl compiler = new WurstCompilerJassImpl(null, gui, null, runArgs);
-        compiler.getErrorHandler().enableUnitTestMode();
-        Map<String, String> inputMap = ImmutableMap.of("test", input);
-        return parseFiles(Collections.emptyList(), inputMap, false, compiler);
-    }
-
     static class CompletionTestData {
         String buffer;
-        int line;
-        int column;
+        final int line;
+        final int column;
 
         public CompletionTestData(String buffer, int line, int column) {
             this.buffer = buffer;

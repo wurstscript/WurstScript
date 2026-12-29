@@ -29,41 +29,35 @@ public class VarLink extends DefLink {
     }
 
     public static VarLink create(TypeDef def, WScope definedIn) {
-        Visibility visibility = calcVisibility(definedIn, def);
-        List<TypeParamDef> typeParams = Streams.concat(typeParams(definedIn), typeParams(def)).collect(Collectors.toList());
-        WurstType lreceiverType = calcReceiverType(definedIn, def);
-        WurstType type = def.attrTyp();
-        return new VarLink(visibility, definedIn, typeParams, lreceiverType, def, new Deferred<>(type));
+        return createLink(def, definedIn);
     }
 
     public static VarLink create(EnumMember def, WScope definedIn) {
-        Visibility visibility = calcVisibility(definedIn, def);
-        List<TypeParamDef> typeParams = Streams.concat(typeParams(definedIn), typeParams(def)).collect(Collectors.toList());
-        WurstType lreceiverType = calcReceiverType(definedIn, def);
-        WurstType type = def.attrTyp();
-        return new VarLink(visibility, definedIn, typeParams, lreceiverType, def, new Deferred<>(type));
+        return createLink(def, definedIn);
     }
 
     public static VarLink create(VarDef def, WScope definedIn) {
-        Visibility visibility = calcVisibility(definedIn, def);
-        List<TypeParamDef> typeParams = Streams.concat(typeParams(definedIn), typeParams(def)).collect(Collectors.toList());
-        WurstType lreceiverType = calcReceiverType(definedIn, def);
-        Deferred<WurstType> type;
-        if (def.attrOptTypeExpr() instanceof TypeExpr) {
-            TypeExpr typeExpr = (TypeExpr) def.attrOptTypeExpr();
-            WurstType t = typeExpr.attrTyp().dynamic();
-            if (def.attrIsVararg()) {
-                t = new WurstTypeVararg(t);
-            }
-            type = new Deferred<>(t);
-        } else {
-            // if type has to be inferred, we have to do it deferred to avoid cyclic dependencies
-            type = new Deferred<>(def::attrTyp);
-        }
-        return new VarLink(visibility, definedIn, typeParams, lreceiverType, def, type);
+        return createLink(def, definedIn);
     }
 
+    private static VarLink createLink(NameDef def, WScope definedIn) {
+        Visibility visibility = calcVisibility(definedIn, def);
+        List<TypeParamDef> typeParams = Streams.concat(typeParams(definedIn), typeParams(def)).collect(Collectors.toList());
+        WurstType receiverType = calcReceiverType(definedIn, def);
+        return new VarLink(visibility, definedIn, typeParams, receiverType, def, linkType(def));
+    }
 
+    private static Deferred<WurstType> linkType(NameDef def) {
+        if (!(def instanceof VarDef variable)) {
+            return new Deferred<>(def.attrTyp());
+        }
+        if (!(variable.attrOptTypeExpr() instanceof TypeExpr typeExpr)) {
+            // Defer inferred types to avoid cycles during name resolution.
+            return new Deferred<>(variable::attrTyp);
+        }
+        WurstType type = typeExpr.attrTyp().dynamic();
+        return new Deferred<>(variable.attrIsVararg() ? new WurstTypeVararg(type) : type);
+    }
 
     private static @Nullable WurstType calcReceiverType(WScope definedIn, NameDef nameDef) {
         if (nameDef instanceof GlobalVarDef) {

@@ -188,7 +188,7 @@ Declaration edits and unsupported body changes rebuild the retained input. Clean
 
 The first per-function fragment prototype provided little consistent benefit, because it still rebuilt class
 metadata. Retaining the whole frontend graph reduced allocations in isolated AST→IM measurements on Zombie Defense
-from about 333–335 MB to 157 MB per warm translation, while that stage alone was only about 8% faster.
+from roughly 334 MB (333 to 335 MB) to 157 MB per warm translation, while that stage alone was only about 8% faster.
 
 The subsequent experiment exercised the real `MapRequest.compileScript` path, including compile-time evaluation,
 Lua lowering, printing and manifest generation. It alternated cached and uncached frontend translation in one JVM,
@@ -210,7 +210,7 @@ manifests matched the corresponding uncached source version on each map. Zombie 
 expression was replaced by a fixed literal in its isolated fixture: otherwise crossing a minute changes its script
 and ABI even between two uncached compilations. An unchanged-source Zombie Defense run measured 4,080 versus
 3,608 ms (11.6%). These are results on this host and these fixtures, not a prediction for the earlier loaded-machine
-14–30 second reload measurements. The first compilation and invalidated compilations also pay for the private copy,
+reload measurements of 14 to 30 seconds. The first compilation and invalidated compilations also pay for the private copy,
 and the session retains another IM program in memory. Backend lowering still processes the whole program.
 
 `docs/profiling/IncrementalHotReloadProfile.java` reproduces the body-edit comparison. Use an isolated project copy

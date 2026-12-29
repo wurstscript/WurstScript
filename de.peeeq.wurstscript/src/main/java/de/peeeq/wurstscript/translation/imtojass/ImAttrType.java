@@ -89,7 +89,7 @@ public class ImAttrType {
             case MULT: {
                 ImType leftType = e.getArguments().get(0).attrTyp();
                 ImType rightType = e.getArguments().get(1).attrTyp();
-                if (typeReal(leftType) || typeReal(rightType)) {
+                if (TypesHelper.isRealType(leftType) || TypesHelper.isRealType(rightType)) {
                     return WurstTypeReal.instance().imTranslateType();
                 }
                 return leftType;
@@ -97,13 +97,6 @@ public class ImAttrType {
             case UNARY_MINUS:
         }
         return e.getArguments().get(0).attrTyp();
-    }
-
-    private static boolean typeReal(ImType t) {
-        if (t instanceof ImSimpleType st) {
-            return st.getTypename().equals("real");
-        }
-        return false;
     }
 
     public static ImType getType(ImRealVal e) {

@@ -45,10 +45,7 @@ public class DestructableProvider extends Provider {
         return ((DestructableMock)destructable.getObj()).y;
     }
 
-    private DestructableMock destructableOrNull(IlConstHandle destructable) {
-        if (destructable == null || !(destructable.getObj() instanceof DestructableMock)) {
-            return null;
-        }
-        return (DestructableMock) destructable.getObj();
+    static DestructableMock destructableOrNull(IlConstHandle handle) {
+        return handle != null && handle.getObj() instanceof DestructableMock destructable ? destructable : null;
     }
 }

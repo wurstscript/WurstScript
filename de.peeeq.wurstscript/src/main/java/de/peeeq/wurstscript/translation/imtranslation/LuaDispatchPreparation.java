@@ -826,7 +826,8 @@ public final class LuaDispatchPreparation {
         return c != null && c.attrTrace() instanceof ExprClosure;
     }
 
-    private static String sourceSemanticName(ImMethod method) {
+    /** Both dispatch preparation and emission must use the same name for a method alias. */
+    public static String sourceSemanticName(@Nullable ImMethod method) {
         if (method == null) {
             return "";
         }

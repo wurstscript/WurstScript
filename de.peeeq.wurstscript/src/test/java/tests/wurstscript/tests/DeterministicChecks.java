@@ -10,25 +10,19 @@ import de.peeeq.wurstscript.jassIm.ImMethod;
 import de.peeeq.wurstscript.jassIm.ImProg;
 import de.peeeq.wurstscript.translation.imtranslation.ImTranslator;
 import de.peeeq.wurstscript.translation.lua.translation.LuaHotReload;
-import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertTrue;
-import static org.testng.Assert.assertTrue;
 
-
-/**
- * These tests are supposed to check, whether the compiler is determinisitic
- */
+/** Check that repeated compilations and changes in input order produce identical output. */
 public class DeterministicChecks extends WurstScriptTest {
 
     @Test
@@ -543,7 +537,7 @@ public class DeterministicChecks extends WurstScriptTest {
 
     @Test
     public void test_var_merge() throws IOException {
-        Map<String, Integer> counts = new HashMap<>();
+        String first = null;
         for (int i = 0; i < 10; i++) {
             test().executeProg(true).lines(
                 "package test",
@@ -564,13 +558,12 @@ public class DeterministicChecks extends WurstScriptTest {
                 "");
 
             String output = Files.toString(new File("./test-output/DeterministicChecks_test_var_merge_opt.j"), Charsets.UTF_8);
-            counts.put(output, counts.getOrDefault(output, 0) + 1);
+            if (i == 0) {
+                first = output;
+            } else {
+                assertEquals(output, first, "Local variable merging changed the generated Jass on run " + (i + 1));
+            }
         }
-        //System.out.println("counts = " + counts.values());
-        AssertJUnit.assertEquals(1, counts.size());
-        //System.out.println(counts.keySet());
-        // Interesting note: LocalMerger seems to switch the order in the return line and sometimes rewrites the return to
-        // return p_msg + p_pos
     }
 
     @Test

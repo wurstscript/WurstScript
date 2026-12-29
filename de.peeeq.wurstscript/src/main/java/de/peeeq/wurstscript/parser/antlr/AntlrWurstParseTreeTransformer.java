@@ -10,6 +10,7 @@ import de.peeeq.wurstscript.attributes.CompilationUnitInfo;
 import de.peeeq.wurstscript.attributes.CompileError;
 import de.peeeq.wurstscript.attributes.ErrorHandler;
 import de.peeeq.wurstscript.jass.AntlrJassParseTreeTransformer;
+import de.peeeq.wurstscript.parser.MissingExpressionPosition;
 import de.peeeq.wurstscript.parser.WPos;
 import de.peeeq.wurstscript.parser.WPosWithComments;
 import de.peeeq.wurstscript.parser.WPosWithComments.Comment;
@@ -18,8 +19,6 @@ import de.peeeq.wurstscript.utils.LineOffsets;
 import de.peeeq.wurstscript.utils.Utils;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
-import org.antlr.v4.runtime.tree.ParseTree;
-import org.antlr.v4.runtime.tree.TerminalNode;
 import org.eclipse.jdt.annotation.Nullable;
 import org.jetbrains.annotations.NotNull;
 
@@ -1127,15 +1126,7 @@ public class AntlrWurstParseTreeTransformer {
                 return Ast.ExprIfElse(source, transformExpr(e.cond), transformExpr(e.ifTrueExpr), transformExpr(e.ifFalseExpr));
             }
 
-            ParseTree left = getLeftParseTree(e);
-            if (left != null) {
-                source = source.withLeftPos(1 + stopPos(left));
-            }
-            ParseTree right = getRightParseTree(e);
-            if (right != null) {
-                source = source.withRightPos(beginPos(right));
-            }
-            return Ast.ExprEmpty(source);
+            return Ast.ExprEmpty(MissingExpressionPosition.betweenNeighbors(e, source));
         } catch (NullPointerException t) {
             WLogger.warning("Error transforming expression in line " + line(e), t);
             return Ast.ExprIncomplete(source(e), "Incomplete expression.");
@@ -1158,58 +1149,6 @@ public class AntlrWurstParseTreeTransformer {
                 genericPart.typeName.getText(), transformTypeArgs(genericPart.typeArgsNonEmpty()));
 
         return result;
-    }
-
-    private int beginPos(ParseTree left) {
-        if (left instanceof ParserRuleContext left2) {
-            return left2.getStart().getStartIndex();
-        } else if (left instanceof TerminalNode left2) {
-            return left2.getSymbol().getStartIndex();
-        }
-        throw new Error("unhandled case: " + left.getClass() + "  // " + left);
-    }
-
-    private int stopPos(ParseTree left) {
-        if (left instanceof ParserRuleContext left2) {
-            return left2.getStop().getStopIndex();
-        } else if (left instanceof TerminalNode left2) {
-            return left2.getSymbol().getStopIndex();
-        }
-        throw new Error("unhandled case: " + left.getClass() + "  // " + left);
-    }
-
-    private ParseTree getLeftParseTree(ParserRuleContext e) {
-        if (e == null || e.getParent() == null) {
-            return null;
-        }
-        ParserRuleContext parent = e.getParent();
-        for (int i = 0; i < parent.getChildCount(); i++) {
-            if (parent.getChild(i) == e) {
-                if (i > 0) {
-                    return parent.getChild(i - 1);
-                } else {
-                    return getLeftParseTree(parent);
-                }
-            }
-        }
-        return null;
-    }
-
-    private ParseTree getRightParseTree(ParserRuleContext e) {
-        if (e == null || e.getParent() == null) {
-            return null;
-        }
-        ParserRuleContext parent = e.getParent();
-        for (int i = 0; i < parent.getChildCount(); i++) {
-            if (parent.getChild(i) == e) {
-                if (i < parent.getChildCount() - 1) {
-                    return parent.getChild(i + 1);
-                } else {
-                    return getRightParseTree(parent);
-                }
-            }
-        }
-        return null;
     }
 
     private WurstOperator transformOp(Token op) {
