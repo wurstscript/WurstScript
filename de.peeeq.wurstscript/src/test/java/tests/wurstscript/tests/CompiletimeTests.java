@@ -927,6 +927,33 @@ public class CompiletimeTests extends WurstScriptTest {
                         "    testSuccess()");
     }
 
+    /** In #1641, wrapping the ID generator in compiletime(...) reused one ID for the entire loop. */
+    @Test
+    public void compiletimeExpressionIsSharedButDirectCallsAdvanceInConstructorLoop() {
+        luaAndJassCompiletime()
+            .lines("package Test",
+                   "native testSuccess()",
+                   "function compiletime(int i) returns int",
+                   "    return i",
+                   "int counter = 0",
+                   "function nextId() returns int",
+                   "    counter++",
+                   "    return counter",
+                   "@compiletime int array shared",
+                   "@compiletime int array ids",
+                   "class Example",
+                   "    construct()",
+                   "        for i = 1 to 3",
+                   "            shared[i] = compiletime(nextId())",
+                   "            ids[i] = nextId()",
+                   "@compiletime function createAbilities()",
+                   "    new Example()",
+                   "init",
+                   "    if shared[1] == 1 and shared[2] == 1 and shared[3] == 1",
+                   "        and ids[1] == 2 and ids[2] == 3 and ids[3] == 4",
+                   "        testSuccess()");
+    }
+
     /** The manual's compiletime migration example must retain both the map's size and its entries (#1641). */
     @Test
     public void testCompiletimeHashMapMigration() {

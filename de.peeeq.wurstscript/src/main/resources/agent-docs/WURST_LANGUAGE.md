@@ -280,14 +280,24 @@ A Lua map started with hot run (`-luaHotReload`; in VS Code saving reloads it) t
 
 ## Compiletime
 
-Compiletime functions run while building the map and can generate object-editor data or constants:
+Wurst evaluates each `compiletime(...)` expression once per build. Use it to reserve a single ID that the map can use at runtime. A loop reuses that same value on every iteration.
+
+An `@compiletime` function and any constructors or helpers it calls already run at compile time. To generate a fresh ID on each iteration, call `ABIL_ID_GEN.next()` directly inside the loop.
 
 ```wurst
-let value = compiletime(factorial(5))
+package Main
+import Annotations
+import ObjectIdGenerator
+import AbilityObjEditing
 
-@compiletime function createSpell()
-	new AbilityDefinitionMountainKingThunderBolt(SPELL_ID)
-		..setName("Wurst Bolt")
+let SPELL_ID = compiletime(ABIL_ID_GEN.next())
+
+@compiletime function createSpells()
+    new AbilityDefinitionMountainKingThunderBolt(SPELL_ID)
+        ..setName("Wurst Bolt")
+    for i = 1 to 3
+        let id = ABIL_ID_GEN.next()
+        new AbilityDefinitionAttackBonusPlus1(id)
 ```
 
 Use stable ID helpers and wrappers. Generated object definitions should use real melee objects as bases, not other custom generated objects; inherited object fields must be audited by the project’s object-data guidance.
